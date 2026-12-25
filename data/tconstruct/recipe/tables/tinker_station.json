@@ -1,0 +1,17 @@
+{
+  "type": "marrow:custom_crafting",
+  "category": "misc",
+  "pattern": [
+    "ppp",
+    "w w",
+    "w w"
+  ],
+  "key": {
+    "p": "tconstruct:pattern",
+    "w": "#tconstruct:planklike"
+  },
+  "result": {
+    "id": "tconstruct:tinker_station"
+  },
+  "id": "tconstruct:tables/tinker_station"
+}

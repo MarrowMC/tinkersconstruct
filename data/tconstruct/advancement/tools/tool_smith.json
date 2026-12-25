@@ -1,0 +1,114 @@
+{
+  "display": {
+    "icon": {
+      "id": "tconstruct:pickaxe"
+    },
+    "title": {
+      "translate": "advancements.tconstruct.tools.tool_smith.title"
+    },
+    "description": {
+      "translate": "advancements.tconstruct.tools.tool_smith.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "dagger": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:dagger"
+          }
+        ]
+      }
+    },
+    "hand_axe": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:hand_axe"
+          }
+        ]
+      }
+    },
+    "kama": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:kama"
+          }
+        ]
+      }
+    },
+    "mattock": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:mattock"
+          }
+        ]
+      }
+    },
+    "pickadze": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:pickadze"
+          }
+        ]
+      }
+    },
+    "pickaxe": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:pickaxe"
+          }
+        ]
+      }
+    },
+    "sword": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:sword"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "pickaxe"
+    ],
+    [
+      "mattock"
+    ],
+    [
+      "pickadze"
+    ],
+    [
+      "hand_axe"
+    ],
+    [
+      "kama"
+    ],
+    [
+      "dagger"
+    ],
+    [
+      "sword"
+    ]
+  ],
+  "sends_telemetry_event": false,
+  "parent": "tconstruct:tools/tinker_tool"
+}

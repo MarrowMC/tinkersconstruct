@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "B  ",
+    "BB ",
+    "BBB"
+  ],
+  "key": {
+    "B": "tconstruct:blazewood"
+  },
+  "result": {
+    "id": "tconstruct:blazewood_stairs",
+    "count": 4
+  },
+  "group": "tconstruct:blazewood_stairs"
+}

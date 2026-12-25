@@ -1,0 +1,706 @@
+namespace tinkersconstruct
+
+// Shared identifiers, constants, stack/fluid primitives, configuration,
+// and zero-dependency parsing/formatting helpers for Tinkers' Construct.
+
+/// Mod identifier matching `marrow.blood` and `MarrowMC/tinkersconstruct`.
+pub const TC_MOD_ID: str = "tinkersconstruct"
+/// Upstream Minecraft resource namespace (`assets/tconstruct/`, `data/tconstruct/`).
+pub const TC_NS: str = "tconstruct"
+/// Sub-namespace for channel 3-state enum `north/south/east/west` properties (preserves `propName`).
+pub const TC_CH_NS: str = "tconstruct_ch"
+/// Mod version string.
+pub const TC_VERSION: str = "0.0.1"
+
+/// Fluid millibuckets per metal ingot (Tinkers' Construct 3 standard: 90 mB).
+pub const MB_INGOT: i64 = 90i64
+/// Fluid millibuckets per metal nugget (10 mB).
+pub const MB_NUGGET: i64 = 10i64
+/// Fluid millibuckets per metal storage block (810 mB).
+pub const MB_METAL_BLOCK: i64 = 810i64
+/// Fluid millibuckets per gem (100 mB).
+pub const MB_GEM: i64 = 100i64
+/// Fluid millibuckets per gem shard (25 mB).
+pub const MB_GEM_SHARD: i64 = 25i64
+/// Fluid millibuckets per gem block (900 mB).
+pub const MB_GEM_BLOCK: i64 = 900i64
+/// Fluid millibuckets per slimeball / brick / glass pane (250 mB).
+pub const MB_SLIMEBALL: i64 = 250i64
+/// Fluid millibuckets per bucket (1000 mB).
+pub const MB_BUCKET: i64 = 1000i64
+
+/// Seared/Scorched fuel tank & gauge capacity (4000 mB).
+pub const CAP_FUEL_TANK: i64 = 4000i64
+/// Seared/Scorched ingot tank & gauge capacity (48 ingots = 4320 mB).
+pub const CAP_INGOT_TANK: i64 = 4320i64
+/// Seared/Scorched lantern capacity (50 mB).
+pub const CAP_LANTERN: i64 = 50i64
+/// Seared casting tank capacity (4000 mB).
+pub const CAP_CASTING_TANK: i64 = 4000i64
+/// Seared/Scorched fluid cannon capacity (2000 mB).
+pub const CAP_FLUID_CANNON: i64 = 2000i64
+/// End fluid cannon capacity (4000 mB).
+pub const CAP_END_FLUID_CANNON: i64 = 4000i64
+/// Seared melter tank capacity (24 ingots = 2160 mB).
+pub const CAP_MELTER: i64 = 2160i64
+/// Scorched alloyer tank capacity (48 ingots = 4320 mB).
+pub const CAP_ALLOYER: i64 = 4320i64
+/// Smeltery capacity per interior block (12 ingots = 1080 mB).
+pub const CAP_SMELTERY_PER_BLOCK: i64 = 1080i64
+/// Foundry capacity per outer-volume block (8 ingots = 720 mB).
+pub const CAP_FOUNDRY_PER_BLOCK: i64 = 720i64
+/// Copper can capacity (1 ingot = 90 mB).
+pub const CAP_COPPER_CAN: i64 = 90i64
+/// Faucet transfer rate per tick (1 nugget = 10 mB).
+pub const FAUCET_MB_PER_TICK: i64 = 10i64
+/// Faucet packet size (1 ingot = 90 mB).
+pub const FAUCET_PACKET_MB: i64 = 90i64
+/// Channel internal buffer capacity (40 mB).
+pub const CAP_CHANNEL: i64 = 40i64
+/// Maximum Smeltery/Foundry interior horizontal span (14x14, 16x16 exterior).
+pub const MAX_MULTIBLOCK_SPAN: i32 = 14i32
+/// Maximum Smeltery/Foundry interior height (64 blocks).
+pub const MAX_MULTIBLOCK_HEIGHT: i32 = 64i32
+/// Maximum melting slots stored on one Smeltery/Foundry node.
+pub const MAX_SMELTERY_SLOTS: u32 = 256u32
+/// Maximum distinct stacked fluids in one `MultiTank`.
+pub const MAX_TANK_FLUIDS: u64 = 32u64
+/// Maximum `i32` represented as `i64`.
+pub const TC_I32_MAX: i64 = 2_147_483_647i64
+
+/// Canonical `MCP1` key for encoded modular tool data.
+pub const KEY_TC_TOOL: str = "tconstruct:tool"
+/// Canonical `MCP1` key for encoded tool-part material index.
+pub const KEY_TC_PART: str = "tconstruct:part"
+/// Canonical `MCP1` key for encoded fluid-container state (`copper_can`, tanks, lanterns).
+pub const KEY_TC_FLUID: str = "tconstruct:fluid"
+/// Canonical `MCP1` key for `modifier_crystal` modifier ID.
+pub const KEY_TC_CRYSTAL: str = "tconstruct:crystal"
+/// Canonical `MCP1` key for `creative_slot` slot type.
+pub const KEY_TC_SLOT: str = "tconstruct:slot"
+/// Canonical `MCP1` key for `MITD` durability/overslime/fluid bar current value (4 B LE `u32`).
+pub const KEY_BAR_VAL: str = "tconstruct:bar_val"
+/// Canonical `MCP1` key for `MITD` durability/overslime/fluid bar max value (4 B LE `u32`).
+pub const KEY_BAR_MAX: str = "tconstruct:bar_max"
+/// Canonical `MCP1` key for `MITD` durability/overslime/fluid bar RGB color (4 B LE `u32`).
+pub const KEY_BAR_COL: str = "tconstruct:bar_col"
+
+/// Sentinel for an absent `u16` index.
+pub const IDX_NONE_U16: u16 = 0xFFFFu16
+/// Sentinel for an absent `u32` index.
+pub const IDX_NONE_U32: u32 = 0xFFFF_FFFFu32
+/// Sentinel for an invalid `meta_id`.
+pub const META_INVALID: u32 = 0xFFFF_FFFFu32
+
+/// Modifier slot kind: slotless (`0`).
+pub const SLOT_NONE: u8 = 0u8
+/// Modifier slot kind: upgrades (`1`).
+pub const SLOT_UPGRADE: u8 = 1u8
+/// Modifier slot kind: abilities (`2`).
+pub const SLOT_ABILITY: u8 = 2u8
+/// Modifier slot kind: defense (`3`).
+pub const SLOT_DEFENSE: u8 = 3u8
+/// Modifier slot kind: souls (`4`).
+pub const SLOT_SOUL: u8 = 4u8
+
+/// Fluid display unit: buckets (`1000 mB`).
+pub const UNIT_BUCKET: u8 = 0u8
+/// Fluid display unit: metal (`810 / 90 / 10 mB`).
+pub const UNIT_METAL: u8 = 1u8
+/// Fluid display unit: gem (`900 / 100 / 25 mB`).
+pub const UNIT_GEM: u8 = 2u8
+/// Fluid display unit: slime (`250 mB` slimeball).
+pub const UNIT_SLIME: u8 = 3u8
+/// Fluid display unit: brick/stone (`1000 / 250 mB`).
+pub const UNIT_STONE: u8 = 4u8
+/// Fluid display unit: glass (`1000 / 250 mB`).
+pub const UNIT_GLASS: u8 = 5u8
+
+/// Computes `xxh64("tconstruct:<path>", 0)`.
+@budget(max_heap_allocs: 0)
+pub fn tc_hash(path: str) -> u64 {
+    content.id_hash(TC_NS, path)
+}
+
+/// Computes `xxh64("ns:path", 0)`.
+@budget(max_heap_allocs: 0)
+pub fn full_hash(id: str) -> u64 {
+    content.id_hash_full(id)
+}
+
+/// Dimension-qualified integer block coordinate.
+@derive(Copy, Eq, Hash)
+pub struct BlockCoord {
+    /// Dimension ID (`0` overworld, `-1` nether, `1` end).
+    pub dim: i32
+    /// Block X.
+    pub x: i32
+    /// Block Y.
+    pub y: i32
+    /// Block Z.
+    pub z: i32
+}
+
+/// Constructs a `BlockCoord`.
+@budget(max_heap_allocs: 0)
+pub fn BlockCoord.new(dim: i32, x: i32, y: i32, z: i32) -> BlockCoord {
+    BlockCoord { dim, x, y, z }
+}
+
+/// Returns `c` offset by `(dx, dy, dz)`.
+@budget(max_heap_allocs: 0)
+pub fn BlockCoord.offset(c: BlockCoord, dx: i32, dy: i32, dz: i32) -> BlockCoord {
+    BlockCoord { dim: c.dim, x: c.x + dx, y: c.y + dy, z: c.z + dz }
+}
+
+/// Returns `c` stepped 1 block in vanilla 6-way direction `dir` (`0=D, 1=U, 2=N, 3=S, 4=W, 5=E`).
+@budget(max_heap_allocs: 0)
+pub fn BlockCoord.step(c: BlockCoord, dir: u8) -> BlockCoord {
+    match dir {
+        0u8 => BlockCoord.new(c.dim, c.x, c.y - 1i32, c.z),
+        1u8 => BlockCoord.new(c.dim, c.x, c.y + 1i32, c.z),
+        2u8 => BlockCoord.new(c.dim, c.x, c.y, c.z - 1i32),
+        3u8 => BlockCoord.new(c.dim, c.x, c.y, c.z + 1i32),
+        4u8 => BlockCoord.new(c.dim, c.x - 1i32, c.y, c.z),
+        5u8 => BlockCoord.new(c.dim, c.x + 1i32, c.y, c.z),
+        _ => c,
+    }
+}
+
+/// Returns the opposite vanilla 6-way direction (`0<->1`, `2<->3`, `4<->5`).
+@budget(max_heap_allocs: 0)
+pub fn dir_opposite(dir: u8) -> u8 {
+    match dir {
+        0u8 => 1u8,
+        1u8 => 0u8,
+        2u8 => 3u8,
+        3u8 => 2u8,
+        4u8 => 5u8,
+        5u8 => 4u8,
+        _ => 2u8,
+    }
+}
+
+/// Returns the lowercase property name of a vanilla 6-way direction.
+@budget(max_heap_allocs: 0)
+pub fn dir_name(dir: u8) -> str {
+    match dir {
+        0u8 => "down",
+        1u8 => "up",
+        2u8 => "north",
+        3u8 => "south",
+        4u8 => "west",
+        5u8 => "east",
+        _ => "north",
+    }
+}
+
+/// Compact, metadata-preserving item stack used across all Tinkers' inventories.
+@derive(Copy, Eq)
+pub struct TcStack {
+    /// Canonical `xxh64("ns:path", 0)` (`0` when empty).
+    pub item_hash: u64
+    /// Interned `MCP1` component `meta_id` (`0` when default).
+    pub meta_id: u32
+    /// Maximum stack size (`1..=99`, usually `1`, `16`, or `64`).
+    pub max_stack: u16
+    /// Item count (`0` when empty).
+    pub count: i32
+}
+
+/// Returns an empty `TcStack`.
+@budget(max_heap_allocs: 0)
+pub fn TcStack.empty() -> TcStack {
+    TcStack { item_hash: 0u64, meta_id: 0u32, max_stack: 64u16, count: 0i32 }
+}
+
+/// Constructs a normalized `TcStack` (collapses zero/negative counts or zero hash to empty).
+@budget(max_heap_allocs: 0)
+pub fn TcStack.new(item_hash: u64, meta_id: u32, max_stack: u16, count: i32) -> TcStack {
+    if item_hash == 0u64 || count <= 0i32 { return TcStack.empty() }
+    let mid: u32 = if meta_id == META_INVALID { 0u32 } else { meta_id }
+    let ms: u16 = if max_stack == 0u16 { 64u16 } else { max_stack }
+    TcStack { item_hash, meta_id: mid, max_stack: ms, count }
+}
+
+/// Returns `true` when `s` holds zero items.
+@budget(max_heap_allocs: 0)
+pub fn TcStack.is_empty(s: TcStack) -> bool {
+    s.item_hash == 0u64 || s.count <= 0i32
+}
+
+/// Returns `true` when `a` and `b` share identical item ID and `meta_id`.
+@budget(max_heap_allocs: 0)
+pub fn TcStack.same_kind(a: TcStack, b: TcStack) -> bool {
+    !a.is_empty() && !b.is_empty() && a.item_hash == b.item_hash && a.meta_id == b.meta_id
+}
+
+/// Returns a copy of `s` with `count` replaced (or empty when `count <= 0`).
+@budget(max_heap_allocs: 0)
+pub fn TcStack.with_count(s: TcStack, count: i32) -> TcStack {
+    if s.is_empty() || count <= 0i32 { TcStack.empty() } else { TcStack { item_hash: s.item_hash, meta_id: s.meta_id, max_stack: s.max_stack, count } }
+}
+
+/// Exact integer-millibucket fluid stack.
+@derive(Copy, Eq)
+pub struct FluidStack {
+    /// Canonical `xxh64("ns:path", 0)` fluid ID hash (`0` when empty).
+    pub fluid_hash: u64
+    /// Amount in millibuckets (`>= 0`).
+    pub amount: i64
+}
+
+/// Returns an empty `FluidStack`.
+@budget(max_heap_allocs: 0)
+pub fn FluidStack.empty() -> FluidStack {
+    FluidStack { fluid_hash: 0u64, amount: 0i64 }
+}
+
+/// Constructs a normalized `FluidStack`.
+@budget(max_heap_allocs: 0)
+pub fn FluidStack.new(fluid_hash: u64, amount: i64) -> FluidStack {
+    if fluid_hash == 0u64 || amount <= 0i64 { FluidStack.empty() } else { FluidStack { fluid_hash, amount } }
+}
+
+/// Returns `true` when `f` holds zero millibuckets.
+@budget(max_heap_allocs: 0)
+pub fn FluidStack.is_empty(f: FluidStack) -> bool {
+    f.fluid_hash == 0u64 || f.amount <= 0i64
+}
+
+/// Common and client configuration matching upstream `Config.java`.
+@derive(Copy, Eq)
+pub struct TcConfig {
+    /// Grant `materials_and_you` on a player's first join.
+    pub spawn_with_book: bool
+    /// Repair kit material value in hundredths (default `200` = `2.0`).
+    pub repair_kit_amount_x100: i32
+    /// Drop `necrotic_bone` from wither skeletons.
+    pub wither_bone_drop: bool
+    /// Drop `dragon_scale` from the Ender Dragon.
+    pub drop_dragon_scales: bool
+    /// Allow alloying fluids even without a matching third-party ingot.
+    pub allow_ingotless_alloys: bool
+    /// Melter nuggets per metal ore (default `12`, i.e. 12/9 = 1.33x).
+    pub melter_nuggets: i32
+    /// Melter shards per gem ore (default `8`, i.e. 8/4 = 2x).
+    pub melter_shards: i32
+    /// Smeltery nuggets per metal ore (default `12`).
+    pub smeltery_nuggets: i32
+    /// Smeltery shards per gem ore (default `8`).
+    pub smeltery_shards: i32
+    /// Foundry nuggets per metal ore (default `9`).
+    pub foundry_nuggets: i32
+    /// Foundry shards per gem ore (default `4`).
+    pub foundry_shards: i32
+    /// Foundry byproduct nuggets per metal ore (default `3`).
+    pub foundry_bp_nuggets: i32
+    /// Foundry byproduct shards per gem ore (default `4`).
+    pub foundry_bp_shards: i32
+    /// Show modifier IDs in advanced tooltips.
+    pub modifier_ids_in_tooltips: bool
+    /// Render 3D AoE mining outline for broad tools.
+    pub render_aoe_outline: bool
+    /// Render 3D items inside smelteries, melters, and on tables.
+    pub render_world_items: bool
+    /// Generate Nether cobalt ore in newly generated chunks.
+    pub gen_cobalt_ore: bool
+    /// Generate slime geodes in newly generated chunks.
+    pub gen_slime_geodes: bool
+    /// Generate slime islands in newly generated chunks.
+    pub gen_slime_islands: bool
+    /// Show fluid temperatures in Celsius (`true`) or Kelvin (`false`).
+    pub temp_celsius: bool
+}
+
+/// Returns upstream-default `TcConfig`.
+@budget(max_heap_allocs: 0)
+pub fn TcConfig.defaults() -> TcConfig {
+    TcConfig {
+        spawn_with_book: true,
+        repair_kit_amount_x100: 200i32,
+        wither_bone_drop: true,
+        drop_dragon_scales: true,
+        allow_ingotless_alloys: true,
+        melter_nuggets: 12i32,
+        melter_shards: 8i32,
+        smeltery_nuggets: 12i32,
+        smeltery_shards: 8i32,
+        foundry_nuggets: 9i32,
+        foundry_shards: 4i32,
+        foundry_bp_nuggets: 3i32,
+        foundry_bp_shards: 4i32,
+        modifier_ids_in_tooltips: true,
+        render_aoe_outline: true,
+        render_world_items: true,
+        gen_cobalt_ore: true,
+        gen_slime_geodes: true,
+        gen_slime_islands: true,
+        temp_celsius: true,
+    }
+}
+
+/// Clamps all numeric fields of `cfg` to upstream bounds.
+@budget(max_heap_allocs: 0)
+pub fn TcConfig.clamped(cfg: TcConfig) -> TcConfig {
+    let c: TcConfig = cfg
+    c.repair_kit_amount_x100 = std.num.clamp(c.repair_kit_amount_x100, 0i32, 10000i32)
+    c.melter_nuggets = std.num.clamp(c.melter_nuggets, 1i32, 45i32)
+    c.melter_shards = std.num.clamp(c.melter_shards, 1i32, 20i32)
+    c.smeltery_nuggets = std.num.clamp(c.smeltery_nuggets, 1i32, 45i32)
+    c.smeltery_shards = std.num.clamp(c.smeltery_shards, 1i32, 20i32)
+    c.foundry_nuggets = std.num.clamp(c.foundry_nuggets, 1i32, 45i32)
+    c.foundry_shards = std.num.clamp(c.foundry_shards, 1i32, 20i32)
+    c.foundry_bp_nuggets = std.num.clamp(c.foundry_bp_nuggets, 1i32, 45i32)
+    c.foundry_bp_shards = std.num.clamp(c.foundry_bp_shards, 1i32, 20i32)
+    c
+}
+
+/// Applies an upstream `OreRate` multiplier (`rate_kind`: `0=none, 1=metal, 2=gem`).
+@budget(max_heap_allocs: 0)
+pub fn apply_ore_rate(amount: i64, rate_kind: u8, nuggets: i32, shards: i32) -> i64 {
+    if amount <= 0i64 { return 0i64 }
+    if rate_kind == 1u8 {
+        (amount * nuggets.to_i64()) / 9i64
+    } else if rate_kind == 2u8 {
+        (amount * shards.to_i64()) / 4i64
+    } else {
+        amount
+    }
+}
+
+/// Parses an ASCII signed decimal integer, returning `def` on empty or malformed input.
+@budget(max_heap_allocs: 0)
+pub fn parse_i32_or(s: str, def: i32) -> i32 {
+    let n: u64 = s.len()
+    if n == 0u64 { return def }
+    let i: u64 = 0u64
+    let neg: bool = false
+    if s.byte(0u64) == 45u8 {
+        neg = true
+        i = 1u64
+        if n == 1u64 { return def }
+    }
+    let acc: i64 = 0i64
+    while i < n {
+        let b: u8 = s.byte(i)
+        if b < 48u8 || b > 57u8 { return def }
+        acc = acc * 10i64 + (b - 48u8).to_i64()
+        if acc > 2_147_483_647i64 { return def }
+        i += 1u64
+    }
+    if neg { (-acc).to_i32() } else { acc.to_i32() }
+}
+
+/// Parses an ASCII unsigned decimal `u32`, returning `def` on empty or malformed input.
+@budget(max_heap_allocs: 0)
+pub fn parse_u32_or(s: str, def: u32) -> u32 {
+    let n: u64 = s.len()
+    if n == 0u64 { return def }
+    let i: u64 = 0u64
+    let acc: u64 = 0u64
+    while i < n {
+        let b: u8 = s.byte(i)
+        if b < 48u8 || b > 57u8 { return def }
+        acc = acc * 10u64 + (b - 48u8).to_u64()
+        if acc > 0xFFFF_FFFFu64 { return def }
+        i += 1u64
+    }
+    acc.to_u32()
+}
+
+/// Parses an ASCII hexadecimal `u32` (up to 8 digits), returning `def` on error.
+@budget(max_heap_allocs: 0)
+pub fn parse_hex_u32(s: str, def: u32) -> u32 {
+    let n: u64 = s.len()
+    if n == 0u64 || n > 8u64 { return def }
+    let i: u64 = 0u64
+    let acc: u32 = 0u32
+    while i < n {
+        let b: u8 = s.byte(i)
+        let d: u32 = if b >= 48u8 && b <= 57u8 {
+            (b - 48u8).to_u32()
+        } else if b >= 65u8 && b <= 70u8 {
+            (b - 55u8).to_u32()
+        } else if b >= 97u8 && b <= 102u8 {
+            (b - 87u8).to_u32()
+        } else {
+            return def
+        }
+        acc = (acc << 4u32) | d
+        i += 1u64
+    }
+    acc
+}
+
+/// Converts a 24-bit `0xRRGGBB` color to a signed 32-bit `0xFFRRGGBB` ARGB integer for SNBT.
+@budget(max_heap_allocs: 0)
+pub fn rgb_to_signed_argb(rgb: u32) -> i32 {
+    let low: i64 = (rgb & 0x00FF_FFFFu32).to_i64()
+    (low - 16777216i64).to_i32()
+}
+
+/// Converts a 24-bit `0xRRGGBB` color to opaque `0xRRGGBBFF` RGBA8.
+@budget(max_heap_allocs: 0)
+pub fn rgb_to_rgba(rgb: u32) -> u32 {
+    ((rgb & 0x00FF_FFFFu32) << 8u32) | 0xFFu32
+}
+
+/// Computes a vanilla-style HSV durability bar RGB (`0x00RRGGBB`) from `rem / max`.
+@budget(max_heap_allocs: 0)
+pub fn durability_bar_rgb(rem: i32, max_dur: i32) -> u32 {
+    if max_dur <= 0i32 || rem <= 0i32 { return 0xFF2020u32 }
+    let r_clamped: i64 = if rem >= max_dur { max_dur.to_i64() } else { rem.to_i64() }
+    let t: i64 = (r_clamped * 510i64) / max_dur.to_i64()
+    let red: u32 = if t <= 255i64 { 255u32 } else { (510i64 - t).to_u32() }
+    let grn: u32 = if t <= 255i64 { t.to_u32() } else { 255u32 }
+    (red << 16u32) | (grn << 8u32)
+}
+
+/// Formats a fixed-point hundredths value (`125` -> `"1.25"`, `250` -> `"2.5"`, `300` -> `"3"`).
+pub fn fmt_x100(v: i32) -> str {
+    let neg: bool = v < 0i32
+    let av: i32 = if neg { -v } else { v }
+    let w: i32 = av / 100i32
+    let f: i32 = av % 100i32
+    let pfx: str = if neg { "-" } else { "" }
+    if f == 0i32 {
+        "${pfx}${w}"
+    } else if f % 10i32 == 0i32 {
+        "${pfx}${w}.${f / 10i32}"
+    } else if f < 10i32 {
+        "${pfx}${w}.0${f}"
+    } else {
+        "${pfx}${w}.${f}"
+    }
+}
+
+/// Formats a fixed-point hundredths value as a JSON/SNBT float literal (always has decimal point).
+pub fn fmt_f_x100(v: i32) -> str {
+    let neg: bool = v < 0i32
+    let av: i32 = if neg { -v } else { v }
+    let w: i32 = av / 100i32
+    let f: i32 = av % 100i32
+    let pfx: str = if neg { "-" } else { "" }
+    if f < 10i32 { "${pfx}${w}.0${f}" } else { "${pfx}${w}.${f}" }
+}
+
+/// Formats a positive modifier level as a Roman numeral (`1..=10`, decimal fallback above 10).
+pub fn roman_numeral(lvl: u8) -> str {
+    match lvl {
+        0u8 => "".clone(),
+        1u8 => "I".clone(),
+        2u8 => "II".clone(),
+        3u8 => "III".clone(),
+        4u8 => "IV".clone(),
+        5u8 => "V".clone(),
+        6u8 => "VI".clone(),
+        7u8 => "VII".clone(),
+        8u8 => "VIII".clone(),
+        9u8 => "IX".clone(),
+        10u8 => "X".clone(),
+        _ => "${lvl}",
+    }
+}
+
+/// Formats a harvest tier index (`0..=4`) to its display name.
+pub fn tier_name(tier: u8) -> str {
+    match tier {
+        0u8 => "Wood".clone(),
+        1u8 => "Stone".clone(),
+        2u8 => "Iron".clone(),
+        3u8 => "Diamond".clone(),
+        _ => "Netherite".clone(),
+    }
+}
+
+/// Formats a harvest tier index (`0..=4`) to its display RGB color.
+@budget(max_heap_allocs: 0)
+pub fn tier_rgb(tier: u8) -> u32 {
+    match tier {
+        0u8 => 0x8E661Bu32,
+        1u8 => 0x999999u32,
+        2u8 => 0xD8D8D8u32,
+        3u8 => 0x55FFFFu32,
+        _ => 0x8B6E7Bu32,
+    }
+}
+
+/// Formats a `SLOT_*` kind to its lowercase name.
+pub fn slot_kind_name(k: u8) -> str {
+    match k {
+        1u8 => "upgrades".clone(),
+        2u8 => "abilities".clone(),
+        3u8 => "defense".clone(),
+        4u8 => "souls".clone(),
+        _ => "slotless".clone(),
+    }
+}
+
+/// Formats a fluid millibucket amount into human-readable Tinkers' units (blocks/ingots/nuggets/mB).
+pub fn format_fluid_amount(amount: i64, unit_kind: u8) -> str {
+    if amount <= 0i64 { return "0 mB".clone() }
+    let out: str = "".clone()
+    let rem: i64 = amount
+    if unit_kind == UNIT_METAL {
+        let blk: i64 = rem / MB_METAL_BLOCK
+        rem = rem % MB_METAL_BLOCK
+        let ing: i64 = rem / MB_INGOT
+        rem = rem % MB_INGOT
+        let nug: i64 = rem / MB_NUGGET
+        rem = rem % MB_NUGGET
+        if blk > 0i64 { out.push("${blk} Block"); if blk > 1i64 { out.push("s") } }
+        if ing > 0i64 { if !out.is_empty() { out.push(", ") }; out.push("${ing} Ingot"); if ing > 1i64 { out.push("s") } }
+        if nug > 0i64 { if !out.is_empty() { out.push(", ") }; out.push("${nug} Nugget"); if nug > 1i64 { out.push("s") } }
+        if rem > 0i64 { if !out.is_empty() { out.push(", ") }; out.push("${rem} mB") }
+        out.push(" (${amount} mB)")
+        return out
+    }
+    if unit_kind == UNIT_GEM {
+        let blk: i64 = rem / MB_GEM_BLOCK
+        rem = rem % MB_GEM_BLOCK
+        let gem: i64 = rem / MB_GEM
+        rem = rem % MB_GEM
+        let shd: i64 = rem / MB_GEM_SHARD
+        rem = rem % MB_GEM_SHARD
+        if blk > 0i64 { out.push("${blk} Block"); if blk > 1i64 { out.push("s") } }
+        if gem > 0i64 { if !out.is_empty() { out.push(", ") }; out.push("${gem} Gem"); if gem > 1i64 { out.push("s") } }
+        if shd > 0i64 { if !out.is_empty() { out.push(", ") }; out.push("${shd} Shard"); if shd > 1i64 { out.push("s") } }
+        if rem > 0i64 { if !out.is_empty() { out.push(", ") }; out.push("${rem} mB") }
+        out.push(" (${amount} mB)")
+        return out
+    }
+    if unit_kind == UNIT_SLIME {
+        let sb: i64 = rem / MB_SLIMEBALL
+        rem = rem % MB_SLIMEBALL
+        if sb > 0i64 { out.push("${sb} Slimeball"); if sb > 1i64 { out.push("s") } }
+        if rem > 0i64 { if !out.is_empty() { out.push(", ") }; out.push("${rem} mB") }
+        out.push(" (${amount} mB)")
+        return out
+    }
+    if unit_kind == UNIT_STONE || unit_kind == UNIT_GLASS {
+        let blk: i64 = rem / MB_BUCKET
+        rem = rem % MB_BUCKET
+        let brk: i64 = rem / 250i64
+        rem = rem % 250i64
+        let lbl: str = if unit_kind == UNIT_STONE { "Brick" } else { "Pane" }
+        if blk > 0i64 { out.push("${blk} Block"); if blk > 1i64 { out.push("s") } }
+        if brk > 0i64 { if !out.is_empty() { out.push(", ") }; out.push("${brk} ${lbl}"); if brk > 1i64 { out.push("s") } }
+        if rem > 0i64 { if !out.is_empty() { out.push(", ") }; out.push("${rem} mB") }
+        out.push(" (${amount} mB)")
+        return out
+    }
+    let bkt: i64 = rem / MB_BUCKET
+    rem = rem % MB_BUCKET
+    if bkt > 0i64 {
+        out.push("${bkt} B")
+        if rem > 0i64 { out.push(" ${rem} mB") }
+        out
+    } else {
+        "${amount} mB"
+    }
+}
+
+/// Escapes a user-supplied string for safe embedding inside a double-quoted SNBT string literal.
+pub fn escape_snbt_str(s: str) -> str {
+    let out: str = "".clone()
+    let i: u64 = 0u64
+    let n: u64 = s.len()
+    while i < n && out.len() < 120u64 {
+        let b: u8 = s.byte(i)
+        if b == 34u8 {
+            out.push("\\\"")
+        } else if b == 92u8 {
+            out.push("\\\\")
+        } else if b >= 32u8 && b < 127u8 {
+            let one: [u8; 1] = [b]
+            let ch: Option<str> = try { .Some(std.text.from_utf8_slice(one)?) } catch { std.Malformed { .. } => .None }
+            if ch is .Some(cs) { out.push(cs) }
+        }
+        i += 1u64
+    }
+    out
+}
+
+/// Deterministic 64-bit splitmix PRNG step.
+@overflow(wrap)
+@budget(max_heap_allocs: 0)
+pub fn rng_next(mut state: u64) -> u64 {
+    state = state + 0x9E37_79B9_7F4A_7C15u64
+    let z: u64 = state
+    z = (z ^ (z >> 30u64)) * 0xBF58_476D_1CE4_E5B9u64
+    z = (z ^ (z >> 27u64)) * 0x94D0_49BB_1331_11EBu64
+    z ^ (z >> 31u64)
+}
+
+/// Returns a deterministic seed hash for `(world_seed, dim, cx, cz, salt)`.
+@overflow(wrap)
+@budget(max_heap_allocs: 0)
+pub fn chunk_seed(world_seed: u64, dim: i32, cx: i32, cz: i32, salt: u64) -> u64 {
+    let s: u64 = world_seed ^ salt
+    s = s ^ ((dim.to_i64().to_u64()) * 0x517C_C1B7_2722_0A95u64)
+    s = s ^ ((cx.to_i64().to_u64()) * 0x9E37_79B9_7F4A_7C15u64)
+    s = s ^ ((cz.to_i64().to_u64()) * 0xD1B5_4A32_D192_ED03u64)
+    rng_next(mut s)
+}
+
+/// Returns the ASCII-safe lowercase copy of `s`.
+pub fn ascii_lower(s: str) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.with_capacity(s.len())
+    let i: u64 = 0u64
+    while i < s.len() {
+        let c: u8 = s.byte(i)
+        if c >= 65u8 && c <= 90u8 { b.push_byte(c + 32u8) } else { b.push_byte(c) }
+        i += 1u64
+    }
+    try { b.to_str()? } catch { std.Malformed { .. } => "".clone() }
+}
+
+/// Formats a `0xRRGGBB` color as a 6-digit uppercase hex string.
+pub fn hex6(rgb: u32) -> str {
+    let digits: str = "0123456789ABCDEF"
+    let b: std.bytes.Bytes = std.bytes.Bytes.with_capacity(6u64)
+    let sh: i32 = 20i32
+    while sh >= 0i32 {
+        let nib: u64 = ((rgb >> sh.to_u32()) & 0xFu32).to_u64()
+        b.push_byte(digits.byte(nib))
+        sh -= 4i32
+    }
+    try { b.to_str()? } catch { std.Malformed { .. } => "FFFFFF".clone() }
+}
+
+/// Returns the vanilla solid-fuel burn time in ticks for common fuels (fallback until `GAP-MA-04` `item_fuel_info`).
+@budget(max_heap_allocs: 0)
+pub fn solid_fuel_ticks(item_hash: u64) -> i32 {
+    if item_hash == full_hash("minecraft:coal") || item_hash == full_hash("minecraft:charcoal") { return 1600i32 }
+    if item_hash == full_hash("minecraft:coal_block") { return 16000i32 }
+    if item_hash == full_hash("minecraft:lava_bucket") { return 20000i32 }
+    if item_hash == full_hash("minecraft:blaze_rod") { return 2400i32 }
+    if item_hash == full_hash("minecraft:dried_kelp_block") { return 4000i32 }
+    if item_hash == full_hash("minecraft:stick") { return 100i32 }
+    if item_hash == full_hash("minecraft:bamboo") { return 50i32 }
+    if item_hash == full_hash("minecraft:oak_planks") || item_hash == full_hash("minecraft:spruce_planks")
+        || item_hash == full_hash("minecraft:birch_planks") || item_hash == full_hash("minecraft:jungle_planks")
+        || item_hash == full_hash("minecraft:acacia_planks") || item_hash == full_hash("minecraft:dark_oak_planks")
+        || item_hash == full_hash("minecraft:mangrove_planks") || item_hash == full_hash("minecraft:cherry_planks")
+        || item_hash == full_hash("minecraft:bamboo_planks") || item_hash == full_hash("minecraft:oak_log")
+        || item_hash == full_hash("minecraft:spruce_log") || item_hash == full_hash("minecraft:birch_log")
+        || item_hash == tc_hash("greenheart_planks") || item_hash == tc_hash("skyroot_planks")
+        || item_hash == tc_hash("enderbark_planks") || item_hash == tc_hash("greenheart_log")
+        || item_hash == tc_hash("skyroot_log") || item_hash == tc_hash("enderbark_log")
+        || item_hash == tc_hash("pattern") {
+        return 300i32
+    }
+    if item_hash == tc_hash("blazing_bone") { return 2400i32 }
+    if item_hash == tc_hash("blazewood") { return 1600i32 }
+    0i32
+}
+
+/// Computes a 0..15 comparator signal from `amount` and `capacity`.
+@budget(max_heap_allocs: 0)
+pub fn comparator_from_ratio(amount: i64, capacity: i64) -> u8 {
+    if amount <= 0i64 || capacity <= 0i64 { return 0u8 }
+    if amount >= capacity { return 15u8 }
+    let v: i64 = 1i64 + (amount * 14i64) / capacity
+    if v > 15i64 { 15u8 } else { v.to_u8() }
+}

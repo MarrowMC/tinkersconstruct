@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:lava",
+    "tconstruct:blazing_blood",
+    "tconstruct:liquid_soul",
+    "tconstruct:magma"
+  ]
+}

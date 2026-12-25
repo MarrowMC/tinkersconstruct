@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "###",
+    "#*#",
+    "###"
+  ],
+  "key": {
+    "#": "#c:ingots/manyullyn",
+    "*": "tconstruct:manyullyn_ingot"
+  },
+  "result": {
+    "id": "tconstruct:manyullyn_block"
+  },
+  "group": "tconstruct:manyullyn_block"
+}

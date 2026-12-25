@@ -1,0 +1,29 @@
+{
+  "display": {
+    "icon": {
+      "id": "tconstruct:silky_cloth"
+    },
+    "title": {
+      "translate": "advancements.tconstruct.smeltery.abilities.title"
+    },
+    "description": {
+      "translate": "advancements.tconstruct.smeltery.abilities.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "unlocked": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "unlocked"
+    ]
+  ],
+  "sends_telemetry_event": false,
+  "parent": "tconstruct:smeltery/tinkers_anvil"
+}

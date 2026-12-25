@@ -1,0 +1,10 @@
+{
+  "model": {
+    "type": "marrow:retextured",
+    "model": "tconstruct:block/table/modifier_worktable",
+    "tint_slots": {
+      "leg": 0
+    },
+    "allow_translucent": false
+  }
+}

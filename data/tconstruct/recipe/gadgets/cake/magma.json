@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "MMM",
+    "SES",
+    "WWW"
+  ],
+  "key": {
+    "E": "minecraft:egg",
+    "M": "tconstruct:magma_bucket",
+    "S": "#c:dusts/glowstone",
+    "W": "minecraft:crimson_roots"
+  },
+  "result": {
+    "id": "tconstruct:magma_cake"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "###",
+    "#*#",
+    "###"
+  ],
+  "key": {
+    "#": "#c:nuggets/rose_gold",
+    "*": "tconstruct:rose_gold_nugget"
+  },
+  "result": {
+    "id": "tconstruct:rose_gold_ingot"
+  },
+  "group": "tconstruct:rose_gold_ingot"
+}

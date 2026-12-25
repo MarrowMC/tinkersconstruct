@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:molten_clay",
+    "#tconstruct:molten_porcelain",
+    "#tconstruct:scorched_stone",
+    "#tconstruct:seared_stone"
+  ]
+}

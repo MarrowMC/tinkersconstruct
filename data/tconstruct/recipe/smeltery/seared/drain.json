@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "# #",
+    "C C",
+    "# #"
+  ],
+  "key": {
+    "#": "tconstruct:seared_brick",
+    "C": "#c:ingots/copper"
+  },
+  "result": {
+    "id": "tconstruct:seared_drain"
+  }
+}

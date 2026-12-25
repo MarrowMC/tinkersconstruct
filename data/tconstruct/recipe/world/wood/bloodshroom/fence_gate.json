@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "#W#",
+    "#W#"
+  ],
+  "key": {
+    "#": "minecraft:stick",
+    "W": "tconstruct:bloodshroom_planks"
+  },
+  "result": {
+    "id": "tconstruct:bloodshroom_fence_gate"
+  },
+  "group": "wooden_fence_gate"
+}

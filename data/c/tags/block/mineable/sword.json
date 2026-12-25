@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:sword_efficient",
+    "minecraft:cobweb",
+    "minecraft:moss_block"
+  ]
+}

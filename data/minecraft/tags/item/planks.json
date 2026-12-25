@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:slimy_planks",
+    "tconstruct:bloodshroom_planks",
+    "tconstruct:enderbark_planks",
+    "tconstruct:greenheart_planks",
+    "tconstruct:skyroot_planks"
+  ]
+}

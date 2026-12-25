@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:blasting",
+  "ingredient": "#c:raw_nuggets/knightmetal",
+  "result": {
+    "id": "tconstruct:knightmetal_nugget"
+  },
+  "experience": 0.2,
+  "cookingtime": 25
+}

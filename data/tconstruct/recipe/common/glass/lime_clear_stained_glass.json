@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "###",
+    "#X#",
+    "###"
+  ],
+  "key": {
+    "#": "tconstruct:clear_glass",
+    "X": "#c:dyes/lime"
+  },
+  "result": {
+    "id": "tconstruct:lime_clear_stained_glass",
+    "count": 8
+  },
+  "group": "tconstruct:stained_clear_glass"
+}

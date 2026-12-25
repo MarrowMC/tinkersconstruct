@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "particle": "minecraft:block/dirt",
+    "bottom": "minecraft:block/dirt",
+    "top": "tconstruct:block/slime/tinted/sky_grass_top",
+    "side": "tconstruct:block/slime/tinted/sky_vanilla_grass_side"
+  }
+}

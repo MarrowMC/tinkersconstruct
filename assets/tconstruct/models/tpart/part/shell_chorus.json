@@ -1,0 +1,1 @@
+{"parent":"minecraft:item/generated","textures":{"layer0":"tconstruct:item/tool/armor/slime/leggings/shell_tconstruct_chorus"},"display":{"gui":{"translation":[0,-1,0]},"fixed":{"translation":[0,-1,0]},"ground":{"translation":[0,1.75,0],"scale":[0.5,0.5,0.5]}}}

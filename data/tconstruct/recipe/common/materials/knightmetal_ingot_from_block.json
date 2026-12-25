@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "tconstruct:knightmetal_block"
+  ],
+  "result": {
+    "id": "tconstruct:knightmetal_ingot",
+    "count": 9
+  },
+  "group": "tconstruct:knightmetal_ingot"
+}

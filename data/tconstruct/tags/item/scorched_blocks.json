@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:chiseled_scorched_bricks",
+    "tconstruct:polished_scorched_stone",
+    "tconstruct:scorched_bricks",
+    "tconstruct:scorched_road",
+    "tconstruct:scorched_stone"
+  ]
+}

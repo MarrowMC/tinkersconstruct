@@ -1,0 +1,19 @@
+{
+  "type": "marrow:custom_crafting",
+  "category": "misc",
+  "pattern": [
+    "p",
+    "w"
+  ],
+  "key": {
+    "p": "tconstruct:pattern",
+    "w": [
+      "tconstruct:part_builder",
+      "tconstruct:tinker_station"
+    ]
+  },
+  "result": {
+    "id": "tconstruct:crafting_station"
+  },
+  "id": "tconstruct:tables/crafting_station_from_tables"
+}

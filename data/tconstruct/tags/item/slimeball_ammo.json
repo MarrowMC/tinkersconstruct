@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:slimeball/earth",
+    "#tconstruct:slimeball/ender",
+    "#tconstruct:slimeball/ichor",
+    "#tconstruct:slimeball/sky",
+    "minecraft:magma_cream"
+  ]
+}

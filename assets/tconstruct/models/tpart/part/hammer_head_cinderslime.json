@@ -1,0 +1,1 @@
+{"parent":"minecraft:item/generated","textures":{"layer0":"tconstruct:item/tool/sledge_hammer/head_tconstruct_cinderslime"},"display":{"gui":{"translation":[-3,3,0]},"fixed":{"translation":[-3,3,0]},"ground":{"translation":[-0.75,2.75,0],"scale":[0.5,0.5,0.5]}}}

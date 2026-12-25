@@ -1,0 +1,1 @@
+{"parent":"minecraft:item/generated","textures":{"layer0":"tconstruct:item/tool/hand_axe/head_tconstruct_scorched_stone"},"display":{"gui":{"translation":[-2,3,0]},"fixed":{"translation":[-2,3,0]},"ground":{"translation":[-0.5,2.75,0],"scale":[0.5,0.5,0.5]}}}

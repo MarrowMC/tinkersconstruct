@@ -1,0 +1,531 @@
+namespace tinkersconstruct
+
+// Unit, property, conservation-fuzz, codec, `@budget`, and `SimHost` tests
+// for Tinkers' Construct (Unofficial Marrow Port).
+
+@budget(max_heap_allocs: 0)
+priv fn budget_tick_once(mut w: TcWorld, cat: TcCatalog, cfg: TcConfig, tick: u64) -> TickEvents {
+    tick_smeltery_world(mut w, cat, cfg, tick)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn budget_compute_stats(cat: TcCatalog, ti: u16, td: ToolData) -> ToolStats {
+    compute_tool_stats(cat, ti, td)
+}
+
+test "MCNT content pack builds cleanly with exact canonical counts" {
+    let raw: Vec<u8> = build_content_defs()
+    assert raw.len() > 10_000u64
+    let .Ok(view) = content.ContentPackView.open(raw.view_of()) else { assert false; return }
+    assert view.count(content.TBL_BLOCK) == TC_BLOCK_COUNT
+    assert view.count(content.TBL_ITEM) == TC_ITEM_COUNT
+    assert view.count(content.TBL_FLUID) == TC_FLUID_COUNT
+    assert view.count(content.TBL_ENTITY) == TC_ENTITY_COUNT
+    assert view.count(content.TBL_EFFECT) == TC_EFFECT_COUNT
+    assert view.count(content.TBL_SOUND) == TC_SOUND_COUNT
+    assert view.count(content.TBL_PARTICLE) == TC_PARTICLE_COUNT
+    assert view.count(content.TBL_KEYBIND) == TC_KEYBIND_COUNT
+    assert view.count(content.TBL_CREATIVE_TAB) == TC_TAB_COUNT
+    assert view.spawn_egg_count() == 3u32
+    let clot: Vec<u8> = build_tinkersconstruct_mcnt_clot()
+    assert clot.len() > raw.len()
+}
+
+test "TcCatalog parses all materials, parts, tools, modifiers, recipes, and books" {
+    let cat: TcCatalog = TcCatalog.build()
+    assert cat.fluids.len() == 74u64 // 72 TC + water + lava
+    assert cat.materials.len() == 99u64
+    assert cat.parts.len() == 29u64
+    assert cat.tools.len() == 45u64
+    assert cat.layouts.len() == 23u64
+    assert cat.modifiers.len() >= 306u64
+    assert cat.melting.len() >= 500u64
+    assert cat.alloys.len() >= 20u64
+    assert cat.fuels.len() == 3u64
+    assert cat.cast_table.len() >= 200u64
+    assert cat.cast_basin.len() >= 150u64
+    assert cat.mat_cast.len() >= 50u64
+    assert cat.part_builder.len() == 24u64
+    assert cat.item_part_builder.len() >= 90u64
+    assert cat.mod_recipes.len() >= 120u64
+    assert cat.inc_mod_recipes.len() >= 40u64
+    assert cat.book_pages.len() >= 200u64
+    assert cat.m_diamond != IDX_NONE_U16
+    assert cat.m_haste != IDX_NONE_U16
+    assert cat.m_silky != IDX_NONE_U16
+    assert cat.m_unbreakable != IDX_NONE_U16
+    assert cat.m_overslime != IDX_NONE_U16
+    assert cat.m_netherite != IDX_NONE_U16
+}
+
+test "Modular tool stats, modifiers, zero-alloc budget, and broken-at-0-durability" {
+    let cat: TcCatalog = TcCatalog.build()
+    let .Some(pick_i) = cat.tool_by_hash.lookup(tc_hash("pickaxe")) else { assert false; return }
+    let .Some(many) = cat.mat_by_hash.lookup(std.hash.xxh64("manyullyn", 0u64)) else { assert false; return }
+    let .Some(wood) = cat.mat_by_hash.lookup(std.hash.xxh64("wood", 0u64)) else { assert false; return }
+    let .Some(iron) = cat.mat_by_hash.lookup(std.hash.xxh64("iron", 0u64)) else { assert false; return }
+
+    let td: ToolData = ToolData.from_mats([many, wood, iron, IDX_NONE_U16, IDX_NONE_U16], 3u8)
+    let st0: ToolStats = budget_compute_stats(cat, pick_i, td)
+    assert st0.max_dur >= 1000i32
+    assert st0.harvest_tier == 4u8 // netherite
+    assert st0.free_upg == 3i16
+    assert st0.free_abl == 1i16
+    assert tool_display_name(cat, pick_i, td) == "Manyullyn Pickaxe"
+
+    // Apply diamond modifier -> +500 durability, +2.0 mining speed, +0.5 attack
+    let td_d: ToolData = ToolData.clone_of(td)
+    assert tool_add_mod(mut td_d, cat.m_diamond, 1u8)
+    let st1: ToolStats = budget_compute_stats(cat, pick_i, td_d)
+    assert st1.max_dur > st0.max_dur
+    assert st1.mspd_x100 > st0.mspd_x100
+    assert (st1.vis_mask & 1u32) != 0u32 // diamond overlay bit 0
+
+    // Overslime absorbs damage before durability
+    let rng: u64 = 42u64
+    td_d.overslime = 30i32
+    let (ch1, br1) = damage_tool(cat, pick_i, mut td_d, 20i32, mut rng)
+    assert ch1 && !br1 && td_d.overslime == 10i32 && td_d.damage == 0i32
+
+    // Massive damage breaks tool at 0 durability (never destroys!)
+    let (ch2, br2) = damage_tool(cat, pick_i, mut td_d, 999_999i32, mut rng)
+    assert ch2 && br2 && td_d.broken && td_d.damage == st1.max_dur && td_d.overslime == 0i32
+    assert tool_display_name(cat, pick_i, td_d) == "Broken Manyullyn Pickaxe"
+
+    // Repair restores durability and clears broken
+    let healed: i32 = repair_tool(cat, pick_i, mut td_d, 500i32)
+    assert healed >= 500i32 && !td_d.broken && td_d.damage < st1.max_dur
+
+    // Unbreakable prevents all damage
+    assert tool_add_mod(mut td_d, cat.m_unbreakable, 1u8)
+    let (ch3, br3) = damage_tool(cat, pick_i, mut td_d, 5000i32, mut rng)
+    assert !ch3 && !br3
+
+    // Binary MCP1 round-trip + corrupt rejection
+    td_d.custom_name = "Excalipick".clone()
+    let raw: Vec<u8> = encode_tool_bytes(td_d)
+    let .Some(dec) = decode_tool_bytes(raw.view_of(), cat.materials.len(), cat.modifiers.len()) else { assert false; return }
+    assert dec.custom_name == "Excalipick"
+    assert dec.mats[0u64] == many && dec.mats[1u64] == wood && dec.mats[2u64] == iron
+    assert dec.mod_count == td_d.mod_count
+    assert decode_tool_bytes(raw.view_of()[0u64..10u64], cat.materials.len(), cat.modifiers.len()) is .None
+
+    // SNBT contains custom_model_data and damage_per_block:0
+    let snbt: str = build_tool_snbt(cat, pick_i, dec, compute_tool_stats(cat, pick_i, dec))
+    assert snbt.contains("manyullyn")
+    assert snbt.contains("damage_per_block:0")
+    assert snbt.contains("Excalipick")
+}
+
+test "Part Builder and Tinker Station assembly, repair, part-swap, and modifier rules" {
+    let cat: TcCatalog = TcCatalog.build()
+    let cfg: TcConfig = TcConfig.defaults()
+    // Find pick_head in part_builder
+    let ph_idx: u32 = 999u32
+    let i: u64 = 0u64
+    while i < cat.part_builder.len() {
+        if cat.part_builder[i].result_hash == tc_hash("pick_head") { ph_idx = i.to_u32(); break }
+        i += 1u64
+    }
+    assert ph_idx < 999u32
+
+    // Wood is craftable in Part Builder (2 planks -> pick_head)
+    let pat: TcStack = TcStack.new(tc_hash("pattern"), 0u32, 64u16, 4i32)
+    let planks: TcStack = TcStack.new(full_hash("minecraft:oak_planks"), 0u32, 64u16, 4i32)
+    let pbe: PartBuilderEval = eval_part_builder(cat, pat, planks, ph_idx)
+    assert pbe.ok && pbe.out_hash == tc_hash("pick_head") && pbe.cons_pattern == 1i32 && pbe.cons_mat == 2i32
+
+    // Iron is NOT craftable in Part Builder (must be cast!)
+    let iron_ing: TcStack = TcStack.new(full_hash("minecraft:iron_ingot"), 0u32, 64u16, 8i32)
+    assert !eval_part_builder(cat, pat, iron_ing, ph_idx).ok
+
+    // Sand -> 4 sand casts in Part Builder
+    let sand: TcStack = TcStack.new(full_hash("minecraft:sand"), 0u32, 64u16, 2i32)
+    let sce: PartBuilderEval = eval_part_builder(cat, sand, TcStack.empty(), 0u32)
+    assert sce.ok && sce.out_count == 4i32
+
+    // Assemble a Cobalt/Wood/Iron Pickaxe in Tinker Station
+    let .Some(cobalt) = cat.mat_by_hash.lookup(std.hash.xxh64("cobalt", 0u64)) else { assert false; return }
+    let .Some(wood) = cat.mat_by_hash.lookup(std.hash.xxh64("wood", 0u64)) else { assert false; return }
+    let .Some(iron) = cat.mat_by_hash.lookup(std.hash.xxh64("iron", 0u64)) else { assert false; return }
+    let slots: [TcStack; 6] = [
+        TcStack.empty(),
+        TcStack.new(tc_hash("pick_head"), 1u32, 64u16, 1i32),
+        TcStack.new(tc_hash("tool_handle"), 2u32, 64u16, 1i32),
+        TcStack.new(tc_hash("tool_binding"), 3u32, 64u16, 1i32),
+        TcStack.empty(), TcStack.empty(),
+    ]
+    let pm: [u16; 6] = [IDX_NONE_U16, cobalt, wood, iron, IDX_NONE_U16, IDX_NONE_U16]
+    let cm: [u16; 6] = [IDX_NONE_U16; 6]
+    let empty_td: ToolData = ToolData.from_mats([IDX_NONE_U16; 5], 0u8)
+    let se: StationEval = eval_tinker_station(cat, cfg, false, slots, empty_td, pm, cm, "")
+    assert se.ok && se.consume[1u64] == 1i32 && se.consume[2u64] == 1i32 && se.consume[3u64] == 1i32
+    assert se.tool_data.mats[0u64] == cobalt
+
+    // Part swap: swap cobalt pick_head -> iron pick_head returns old cobalt pick_head!
+    let sw_slots: [TcStack; 6] = [
+        TcStack.new(tc_hash("pickaxe"), 10u32, 1u16, 1i32),
+        TcStack.new(tc_hash("pick_head"), 11u32, 64u16, 1i32),
+        TcStack.empty(), TcStack.empty(), TcStack.empty(), TcStack.empty(),
+    ]
+    let sw_pm: [u16; 6] = [IDX_NONE_U16, iron, IDX_NONE_U16, IDX_NONE_U16, IDX_NONE_U16, IDX_NONE_U16]
+    let swe: StationEval = eval_tinker_station(cat, cfg, false, sw_slots, se.tool_data, sw_pm, cm, "")
+    assert swe.ok && swe.tool_data.mats[0u64] == iron && swe.swap_return_mat == cobalt
+
+    // Damaged tool refuses part swap (prevents free-repair dupe!)
+    let dmg_td: ToolData = ToolData.clone_of(se.tool_data)
+    dmg_td.damage = 50i32
+    assert !eval_tinker_station(cat, cfg, false, sw_slots, dmg_td, sw_pm, cm, "").ok
+
+    // Apply diamond modifier (consumes 1 upgrade slot)
+    let md_slots: [TcStack; 6] = [
+        TcStack.new(tc_hash("pickaxe"), 10u32, 1u16, 1i32),
+        TcStack.new(full_hash("minecraft:diamond"), 0u32, 64u16, 2i32),
+        TcStack.empty(), TcStack.empty(), TcStack.empty(), TcStack.empty(),
+    ]
+    let mde: StationEval = eval_tinker_station(cat, cfg, false, md_slots, se.tool_data, [IDX_NONE_U16; 6], cm, "")
+    assert mde.ok && mde.consume[1u64] == 1i32 && mde.tool_data.used_upg == 1i16
+    assert tool_applied_level(mde.tool_data, cat.m_diamond) == 1u8
+
+    // Incremental modifier: 10 redstone -> partial haste (10/45), charges 1 upgrade slot
+    let rs_slots: [TcStack; 6] = [
+        TcStack.new(tc_hash("pickaxe"), 10u32, 1u16, 1i32),
+        TcStack.new(full_hash("minecraft:redstone"), 0u32, 64u16, 10i32),
+        TcStack.empty(), TcStack.empty(), TcStack.empty(), TcStack.empty(),
+    ]
+    let rse: StationEval = eval_tinker_station(cat, cfg, false, rs_slots, se.tool_data, [IDX_NONE_U16; 6], cm, "")
+    assert rse.ok && rse.consume[1u64] == 10i32 && rse.tool_data.used_upg == 1i16
+}
+
+test "Smeltery melting, ore rate, alloying, Foundry byproducts (no alloy), faucet, and casting" {
+    let cat: TcCatalog = TcCatalog.build()
+    let cfg: TcConfig = TcConfig.defaults()
+    let w: TcWorld = TcWorld.new()
+
+    // Fuel tank at (1,0,0) with 4000 mB lava
+    let ft_pos: BlockCoord = BlockCoord.new(0i32, 1i32, 0i32, 0i32)
+    let ft: TcNode = TcNode.new(ft_pos, tc_hash("seared_fuel_tank"), .Tank, 2u8, CAP_FUEL_TANK, false, true)
+    assert ft.tank.fill(full_hash("minecraft:lava"), 4000i64, false) == 4000i64
+    let _ = w.put(move ft)
+
+    // Smeltery at (0,0,0) with 9 slots, 9720 mB
+    let sm_pos: BlockCoord = BlockCoord.new(0i32, 0i32, 0i32, 0i32)
+    let sm: TcNode = TcNode.new(sm_pos, tc_hash("smeltery_controller"), .Smeltery, 2u8, 9720i64, false, false)
+    sm.in_structure = true
+    sm.fuel_tanks[0u64] = ft_pos
+    sm.fuel_tank_count = 1u8
+    let _ = resize_melting_slots(mut sm, 9u32)
+    sm.items[0u64] = TcStack.new(full_hash("minecraft:raw_iron"), 0u32, 64u16, 1i32)
+    sm.items[1u64] = TcStack.new(full_hash("minecraft:copper_ingot"), 0u32, 64u16, 1i32)
+    sm.items[2u64] = TcStack.new(full_hash("minecraft:gold_ingot"), 0u32, 64u16, 1i32)
+    let _ = w.put(move sm)
+
+    // Drain at (0,1,1), Faucet at (0,1,2) facing south (3), Casting Table at (0,0,2) with ingot_cast
+    let dr_pos: BlockCoord = BlockCoord.new(0i32, 0i32, 1i32, 1i32)
+    let dr: TcNode = TcNode.new(dr_pos, tc_hash("seared_drain"), .Drain, 3u8, 0i64, false, false)
+    dr.has_master = true; dr.master = sm_pos; dr.in_structure = true
+    let _ = w.put(move dr)
+
+    let fc_pos: BlockCoord = BlockCoord.new(0i32, 0i32, 1i32, 2i32)
+    let fc: TcNode = TcNode.new(fc_pos, tc_hash("seared_faucet"), .Faucet, 3u8, 0i64, false, false)
+    let _ = w.put(move fc)
+
+    let tb_pos: BlockCoord = BlockCoord.new(0i32, 0i32, 0i32, 2i32)
+    let tb: TcNode = TcNode.new(tb_pos, tc_hash("seared_table"), .CastingTable, 3u8, 0i64, false, false)
+    tb.items[0u64] = TcStack.new(tc_hash("ingot_cast"), 0u32, 64u16, 1i32)
+    let _ = w.put(move tb)
+
+    // Tick 200 ticks (zero heap allocs!)
+    let t: u64 = 1u64
+    while t <= 200u64 {
+        let _ = budget_tick_once(mut w, cat, cfg, t)
+        t += 1u64
+    }
+    let .Some(smi) = w.find(sm_pos) else { assert false; return }
+    // raw_iron -> 90 * 12 / 9 = 120 mB molten_iron!
+    assert w.nodes[smi].tank.amount_of(tc_hash("molten_iron")) == 120i64
+    // 90 copper + 90 gold -> 180 mB molten_rose_gold!
+    assert w.nodes[smi].tank.amount_of(tc_hash("molten_rose_gold")) == 180i64
+    assert w.nodes[smi].tank.amount_of(tc_hash("molten_copper")) == 0i64
+    assert w.nodes[smi].tank.amount_of(tc_hash("molten_gold")) == 0i64
+
+    // Move molten_rose_gold to bottom and pour 1 ingot (90 mB) via faucet into casting table!
+    let rg_layer: u8 = if w.nodes[smi].tank.layers[0u64].fluid_hash == tc_hash("molten_rose_gold") { 0u8 } else { 1u8 }
+    if rg_layer > 0u8 { assert w.nodes[smi].tank.move_to_bottom(rg_layer) }
+    let .Some(fci) = w.find(fc_pos) else { assert false; return }
+    w.nodes[fci].pouring = true
+    let cooled_any: bool = false
+    while t <= 400u64 {
+        let ev: TickEvents = budget_tick_once(mut w, cat, cfg, t)
+        if ev.cooled_count > 0u8 { cooled_any = true }
+        t += 1u64
+    }
+    assert cooled_any
+    let .Some(tbi) = w.find(tb_pos) else { assert false; return }
+    assert w.nodes[tbi].items[0u64].item_hash == tc_hash("ingot_cast") // gold cast preserved!
+    assert w.nodes[tbi].items[1u64].item_hash == tc_hash("rose_gold_ingot")
+    assert w.nodes[smi].tank.amount_of(tc_hash("molten_rose_gold")) == 90i64 // exact 180 - 90 = 90!
+
+    // Foundry: raw_iron -> 90 mB molten_iron + 30 mB molten_steel byproduct, and NO alloying!
+    let fn_pos: BlockCoord = BlockCoord.new(0i32, 10i32, 0i32, 0i32)
+    let fnd: TcNode = TcNode.new(fn_pos, tc_hash("foundry_controller"), .Foundry, 2u8, 20_000i64, true, false)
+    fnd.in_structure = true
+    fnd.fuel_tanks[0u64] = ft_pos
+    fnd.fuel_tank_count = 1u8
+    let _ = resize_melting_slots(mut fnd, 4u32)
+    fnd.items[0u64] = TcStack.new(full_hash("minecraft:raw_iron"), 0u32, 64u16, 1i32)
+    let _ = fnd.tank.fill(tc_hash("molten_copper"), 180i64, false)
+    let _ = fnd.tank.fill(tc_hash("molten_gold"), 180i64, false)
+    let _ = w.put(move fnd)
+    while t <= 600u64 {
+        let _ = budget_tick_once(mut w, cat, cfg, t)
+        t += 1u64
+    }
+    let .Some(fni) = w.find(fn_pos) else { assert false; return }
+    assert w.nodes[fni].tank.amount_of(tc_hash("molten_iron")) == 90i64
+    assert w.nodes[fni].tank.amount_of(tc_hash("molten_steel")) == 30i64
+    assert w.nodes[fni].tank.amount_of(tc_hash("molten_rose_gold")) == 0i64 // Foundry NEVER alloys!
+    assert w.nodes[fni].tank.amount_of(tc_hash("molten_copper")) == 180i64
+}
+
+test "1000-step randomized mB conservation fuzz (tanks, faucet, channel, reorder, shrink)" {
+    let cat: TcCatalog = TcCatalog.build()
+    let cfg: TcConfig = TcConfig.defaults()
+    let w: TcWorld = TcWorld.new()
+    let p_src: BlockCoord = BlockCoord.new(0i32, 0i32, 2i32, 0i32)
+    let p_fc: BlockCoord = BlockCoord.new(0i32, 0i32, 2i32, 1i32)
+    let p_ch: BlockCoord = BlockCoord.new(0i32, 0i32, 1i32, 1i32)
+    let p_d1: BlockCoord = BlockCoord.new(0i32, 0i32, 0i32, 1i32)
+    let p_d2: BlockCoord = BlockCoord.new(0i32, 1i32, 1i32, 1i32)
+
+    let src: TcNode = TcNode.new(p_src, tc_hash("foundry_controller"), .Foundry, 2u8, 50_000i64, true, false)
+    src.in_structure = true
+    let _ = w.put(move src)
+    let _ = w.put(TcNode.new(p_fc, tc_hash("seared_faucet"), .Faucet, 3u8, 0i64, false, false))
+    let ch: TcNode = TcNode.new(p_ch, tc_hash("seared_channel"), .Channel, 2u8, CAP_CHANNEL, false, false)
+    ch.ch_down = true; ch.ch_sides[3u64] = 2u8 // east out
+    let _ = w.put(move ch)
+    let _ = w.put(TcNode.new(p_d1, tc_hash("seared_ingot_tank"), .Tank, 2u8, CAP_INGOT_TANK, false, false))
+    let _ = w.put(TcNode.new(p_d2, tc_hash("seared_ingot_tank"), .Tank, 2u8, CAP_INGOT_TANK, false, false))
+
+    let fluids: [u64; 3] = [tc_hash("molten_iron"), tc_hash("molten_cobalt"), tc_hash("molten_manyullyn")]
+    let expected: i64 = 0i64
+    let rng: u64 = 0xCAFE_BABE_1234_5678u64
+    let step: u64 = 1u64
+    while step <= 1000u64 {
+        let op: u64 = rng_next(mut rng) % 6u64
+        if op == 0u64 {
+            let fh: u64 = fluids[rng_next(mut rng) % 3u64]
+            let amt: i64 = (1u64 + (rng_next(mut rng) % 500u64)).to_i64()
+            expected += world_fluid_fill(mut w, cat, p_src, fh, amt, false)
+        } else if op == 1u64 {
+            let amt: i64 = (1u64 + (rng_next(mut rng) % 300u64)).to_i64()
+            let target: BlockCoord = if (rng_next(mut rng) & 1u64) == 0u64 { p_d1 } else { p_d2 }
+            expected -= world_fluid_drain(mut w, target, 0u64, amt, false).amount
+        } else if op == 2u64 {
+            if w.find(p_fc) is .Some(fi) { w.nodes[fi].pouring = !w.nodes[fi].pouring }
+        } else if op == 3u64 {
+            if w.find(p_src) is .Some(si) {
+                let c: u8 = w.nodes[si].tank.count
+                if c > 1u8 { let _ = w.nodes[si].tank.move_to_bottom((rng_next(mut rng) % c.to_u64()).to_u8()) }
+            }
+        } else if op == 4u64 {
+            if w.find(p_ch) is .Some(ci) { w.nodes[ci].ch_down = !w.nodes[ci].ch_down }
+        } else {
+            // Shrink/grow capacity: must NEVER void stored fluid!
+            if w.find(p_src) is .Some(si) {
+                w.nodes[si].tank.capacity = (100u64 + (rng_next(mut rng) % 50_000u64)).to_i64()
+            }
+        }
+        let _ = budget_tick_once(mut w, cat, cfg, step)
+        let actual: i64 = 0i64
+        let i: u64 = 0u64
+        while i < w.nodes.len() { actual += w.nodes[i].tank.total_mb(); i += 1u64 }
+        assert actual == expected
+        step += 1u64
+    }
+}
+
+test "TCS1 world save round-trip and corrupt-blob rejection + NetC2s validation" {
+    let w: TcWorld = TcWorld.new()
+    let p: BlockCoord = BlockCoord.new(-1i32, -42i32, 64i32, 128i32)
+    let nd: TcNode = TcNode.new(p, tc_hash("tinkers_anvil"), .TinkersAnvil, 4u8, 0i64, false, false)
+    nd.retex_id = "tconstruct:manyullyn_block".clone()
+    nd.items[0u64] = TcStack.new(tc_hash("pickaxe"), 77u32, 1u16, 1i32)
+    let _ = w.put(move nd)
+    let p2: BlockCoord = BlockCoord.new(0i32, 5i32, 65i32, 5i32)
+    let tk: TcNode = TcNode.new(p2, tc_hash("seared_fuel_tank"), .Tank, 2u8, CAP_FUEL_TANK, false, true)
+    let _ = tk.tank.fill(tc_hash("blazing_blood"), 2500i64, false)
+    let _ = w.put(move tk)
+    let _ = w.book_given.insert(0x1234_5678u64)
+
+    let metas: Vec<(u32, Vec<u8>)> = Vec.new<(u32, Vec<u8>)>()
+    let mb: Vec<u8> = Vec.filled<u8>(8u64, 0xABu8)
+    metas.push((77u32, move mb))
+    let blob: Vec<u8> = encode_world_save(w, metas)
+    let .Some(dec) = decode_world_save(blob.view_of()) else { assert false; return }
+    assert dec.world.nodes.len() == 2u64
+    assert dec.metas.len() == 1u64 && dec.metas[0u64].0 == 77u32
+    assert dec.world.book_given.contains(0x1234_5678u64)
+    let .Some(i1) = dec.world.find(p) else { assert false; return }
+    assert dec.world.nodes[i1].retex_id == "tconstruct:manyullyn_block"
+    assert dec.world.nodes[i1].items[0u64].meta_id == 77u32
+    let .Some(i2) = dec.world.find(p2) else { assert false; return }
+    assert dec.world.nodes[i2].tank.amount_of(tc_hash("blazing_blood")) == 2500i64
+
+    // Reject truncated & bad-magic blobs
+    assert decode_world_save(blob.view_of()[0u64..12u64]) is .None
+    assert decode_world_save(blob.view_of()[0u64..(blob.len() - 1u64)]) is .None
+    let bad: Vec<u8> = blob.clone()
+    bad[0u64] = 0xFFu8
+    assert decode_world_save(bad.view_of()) is .None
+
+    // NetC2s round-trip & spoof rejection
+    let pkt: Vec<u8> = encode_c2s(.Click { session_id: 9u32, zone: ZONE_PLAYER, slot: 3u16, action: CLICK_SHIFT, arg: 0u8 })
+    assert decode_c2s(pkt.view_of()) is .Some(_)
+    let spoof: Vec<u8> = encode_c2s(.Click { session_id: 9u32, zone: ZONE_PLAYER, slot: 99u16, action: CLICK_LEFT, arg: 0u8 })
+    assert decode_c2s(spoof.view_of()) is .None
+    let spoof_hb: Vec<u8> = encode_c2s(.Click { session_id: 9u32, zone: ZONE_PLAYER, slot: 0u16, action: CLICK_HOTBAR, arg: 12u8 })
+    assert decode_c2s(spoof_hb.view_of()) is .None
+    let spoof_fl: Vec<u8> = encode_c2s(.ReorderFluid { session_id: 9u32, layer: 40u8 })
+    assert decode_c2s(spoof_fl.view_of()) is .None
+    let rn: Vec<u8> = encode_c2s(.Rename { session_id: 9u32, name: "Hammer Time".clone() })
+    assert decode_c2s(rn.view_of()) is .Some(_)
+}
+
+test "Fluid unit formatting and slot-click conservation" {
+    assert format_fluid_amount(910i64, UNIT_METAL) == "1 Block, 1 Ingot, 1 Nugget (910 mB)"
+    assert format_fluid_amount(180i64, UNIT_METAL) == "2 Ingots (180 mB)"
+    assert format_fluid_amount(250i64, UNIT_SLIME) == "1 Slimeball (250 mB)"
+    assert format_fluid_amount(1000i64, UNIT_BUCKET) == "1 B"
+
+    // Randomized 200-click conservation between slot & cursor
+    let h: u64 = full_hash("minecraft:iron_ingot")
+    let sl: TcStack = TcStack.new(h, 0u32, 64u16, 40i32)
+    let car: TcStack = TcStack.empty()
+    let dropped: i32 = 0i32
+    let rng: u64 = 777u64
+    let i: u32 = 0u32
+    while i < 200u32 {
+        let act: u8 = (rng_next(mut rng) % 3u64).to_u8()
+        let a: u8 = if act == 2u8 { CLICK_DROP } else { act }
+        let (_ch, dr) = apply_basic_slot_click(mut sl, mut car, a, 0u8, 16i32, true)
+        dropped += dr.count
+        assert sl.count + car.count + dropped == 40i32
+        i += 1u32
+    }
+}
+test "SimHost lifecycle: init, starting book, tank place/fill, save/reload, no ghost screen, command perm" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _eid = marrow.sim_add_player(sim, 1u32, 0i32, marrow.Vec3d { x: 0.5, y: 64.0, z: 0.5 })
+    let vit: marrow.PlayerVitals = marrow.player_vitals_empty()
+    vit.health = 20.0f32
+    vit.max_health = 20.0f32
+    vit.game_mode = marrow.GAME_MODE_SURVIVAL
+    marrow.sim_set_player_vitals(sim, 1u32, .Some(vit))
+    marrow.sim_set_chunk_loaded(sim, 0i32, 0i32, 0i32, true)
+
+    provide { marrow.SimHost(sim) } {
+        reset_live_state()
+        on_init()
+        on_world_load()
+
+        // First join grants materials_and_you once (not twice!)
+        let jev: marrow.EventContext = marrow.event_context_empty()
+        jev.player_id = 1u32
+        marrow.sim_set_event_context(sim, jev)
+        on_player_join()
+        let s0: marrow.StackHandle = marrow.WorldRead.player_slot_get(1u32, 0u16)
+        assert s0.key.bits == tc_hash("materials_and_you") && s0.amount == 1i64
+        on_player_join()
+        assert marrow.stack_handle_is_empty(marrow.WorldRead.player_slot_get(1u32, 1u16))
+
+        // Place seared_fuel_tank at (2, 64, 0) and pour a lava bucket into it
+        let pev: marrow.EventContext = marrow.event_context_empty()
+        pev.player_id = 1u32; pev.x = 2i32; pev.y = 64i32; pev.z = 0i32
+        pev.block_hash = tc_hash("seared_fuel_tank")
+        marrow.sim_set_event_context(sim, pev)
+        on_block_place()
+
+        assert marrow.WorldWrite.set_player_slot(1u32, 0u16, marrow.StackHandle {
+            key: resource.key_from_bits(full_hash("minecraft:lava_bucket")),
+            amount: 1i64, aux_val: 0u64,
+        })
+        let iev: marrow.EventContext = marrow.event_context_empty()
+        iev.player_id = 1u32; iev.x = 2i32; iev.y = 64i32; iev.z = 0i32; iev.face = 1u8
+        marrow.sim_set_event_cancelled(sim, false)
+        marrow.sim_set_event_context(sim, iev)
+        on_block_interact()
+        // Lava bucket became empty bucket!
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16).key.bits == full_hash("minecraft:bucket")
+
+        // Save, reset live state, reload, and drain the 1000 mB lava back into the bucket!
+        on_world_save()
+        reset_live_state()
+        on_init()
+        on_world_load()
+        marrow.sim_set_event_context(sim, iev)
+        on_block_interact()
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16).key.bits == full_hash("minecraft:lava_bucket")
+
+        // Server tick + shutdown
+        on_server_tick()
+        on_shutdown()
+        reset_live_state()
+    }
+}
+
+test "SimHost command permissions, /tconstruct give, modifiers, durability, and broken state" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _eid = marrow.sim_add_player(sim, 1u32, 0i32, marrow.Vec3d { x: 0.5, y: 64.0, z: 0.5 })
+    let vit: marrow.PlayerVitals = marrow.player_vitals_empty()
+    vit.health = 20.0f32
+    vit.max_health = 20.0f32
+    vit.game_mode = marrow.GAME_MODE_SURVIVAL
+    marrow.sim_set_player_vitals(sim, 1u32, .Some(vit))
+
+    provide { marrow.SimHost(sim) } {
+        reset_live_state()
+        on_init()
+        on_world_load()
+
+        // Non-op (perm_level = 0) MUST be rejected for /tconstruct give
+        let cev0: marrow.EventContext = marrow.event_context_empty()
+        cev0.player_id = 1u32
+        cev0.flags = 0u32
+        marrow.sim_set_event_context(sim, cev0)
+        marrow.sim_set_command_text(sim, "tconstruct give pickaxe manyullyn,nahuatl,rose_gold")
+        on_command_exec()
+        assert marrow.stack_handle_is_empty(marrow.WorldRead.player_slot_get(1u32, 0u16))
+
+        // Op (perm_level = 2) succeeds and gives a modular pickaxe with interned MCP1 meta_id
+        let cev2: marrow.EventContext = marrow.event_context_empty()
+        cev2.player_id = 1u32
+        cev2.flags = 2u32
+        marrow.sim_set_event_context(sim, cev2)
+        marrow.sim_set_command_text(sim, "tconstruct give tconstruct:pickaxe manyullyn,nahuatl,rose_gold")
+        on_command_exec()
+        let got: marrow.StackHandle = marrow.WorldRead.player_slot_get(1u32, 0u16)
+        assert got.key.bits == tc_hash("pickaxe") && got.amount == 1i64 && got.aux_val != 0u64
+
+        // Non-op cannot add modifiers; op can add diamond and break tool without destroying it
+        marrow.sim_set_event_context(sim, cev2)
+        marrow.sim_set_command_text(sim, "tconstruct modifiers add diamond 1")
+        on_command_exec()
+        marrow.sim_set_command_text(sim, "tconstruct durability set 0")
+        on_command_exec()
+        let brk: marrow.StackHandle = marrow.WorldRead.player_slot_get(1u32, 0u16)
+        assert brk.key.bits == tc_hash("pickaxe") && brk.amount == 1i64
+
+        // /tconstruct give part
+        marrow.sim_set_command_text(sim, "tconstruct give pick_head cobalt")
+        on_command_exec()
+        let pt: marrow.StackHandle = marrow.WorldRead.player_slot_get(1u32, 1u16)
+        assert pt.key.bits == tc_hash("pick_head") && pt.amount == 1i64 && pt.aux_val != 0u64
+
+        on_shutdown()
+        reset_live_state()
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "#c:slime",
+    "#tconstruct:ender_slime",
+    "#tconstruct:ichor",
+    "#tconstruct:sky_slime"
+  ]
+}

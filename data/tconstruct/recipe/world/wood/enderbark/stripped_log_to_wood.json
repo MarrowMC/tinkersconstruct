@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "tconstruct:stripped_enderbark_log"
+  },
+  "result": {
+    "id": "tconstruct:stripped_enderbark_wood",
+    "count": 3
+  },
+  "group": "bark"
+}

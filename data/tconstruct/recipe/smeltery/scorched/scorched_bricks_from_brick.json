@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "bb",
+    "bb"
+  ],
+  "key": {
+    "b": "tconstruct:scorched_brick"
+  },
+  "result": {
+    "id": "tconstruct:scorched_bricks"
+  }
+}

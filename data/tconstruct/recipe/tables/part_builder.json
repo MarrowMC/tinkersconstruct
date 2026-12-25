@@ -1,0 +1,16 @@
+{
+  "type": "marrow:custom_crafting",
+  "category": "misc",
+  "pattern": [
+    "pp",
+    "ww"
+  ],
+  "key": {
+    "p": "tconstruct:pattern",
+    "w": "#tconstruct:planklike"
+  },
+  "result": {
+    "id": "tconstruct:part_builder"
+  },
+  "id": "tconstruct:tables/part_builder"
+}

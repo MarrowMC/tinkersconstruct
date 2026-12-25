@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "###",
+    "#*#",
+    "###"
+  ],
+  "key": {
+    "#": "#c:ingots/cinderslime",
+    "*": "tconstruct:cinderslime_ingot"
+  },
+  "result": {
+    "id": "tconstruct:cinderslime_block"
+  },
+  "group": "tconstruct:cinderslime_block"
+}

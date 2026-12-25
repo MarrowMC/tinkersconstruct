@@ -1,0 +1,2034 @@
+namespace tinkersconstruct
+
+// Flat SoA/indexed runtime catalog parsed once from `data_catalog.blood`,
+// `data_tinkering.blood`, `data_recipes.blood`, and `data_books.blood`.
+// All steady-state lookups use `Map<u64, u32>` or flat slices with zero heap allocs.
+
+/// Parsed fluid metadata entry (72 `tconstruct:*` + 2 vanilla `water`/`lava`).
+pub struct FluidSpec {
+    /// Full ID (`"tconstruct:molten_iron"` or `"minecraft:lava"`).
+    pub id: str
+    /// Short path (`"molten_iron"`).
+    pub path: str
+    /// `xxh64(id, 0)`.
+    pub hash: u64
+    /// Paired `LiquidBlock` hash (`0` if unplaceable).
+    pub block_hash: u64
+    /// Paired bucket item hash (`0` if none).
+    pub bucket_hash: u64
+    /// Temperature in Kelvin.
+    pub temp_k: i32
+    /// Light emission (`0..=15`).
+    pub light: u8
+    /// Density (`< 0` for inverted fluids).
+    pub density: i32
+    /// Viscosity.
+    pub viscosity: i32
+    /// Tint `0xRRGGBBAA` (`0xFFFFFFFF` when untinted).
+    pub tint_rgba: u32
+    /// Average `0x00RRGGBB` color for GUI gauges, `copper_can`, and 3D fallback.
+    pub avg_rgb: u32
+    /// Submerged fog `0xRRGGBBAA`.
+    pub fog_rgba: u32
+    /// Fog start in blocks.
+    pub fog_start: f32
+    /// Fog end in blocks.
+    pub fog_end: f32
+    /// Flags: `1=hot, 2=inverted, 4=unplaceable, 8=has_tint, 16=translucent`.
+    pub flags: u32
+    /// Slope find distance (`1..=8`).
+    pub slope_find: u8
+    /// Drop-off (`1..=8`).
+    pub drop_off: u8
+    /// Flow tick delay.
+    pub tick_delay: u16
+    /// Display unit (`UNIT_*`).
+    pub unit_kind: u8
+    /// Entity burn seconds on contact (`0` = none).
+    pub burn_sec: i32
+    /// Entity contact damage (`x10`).
+    pub burn_dmg_x10: i32
+    /// Optional contact effect short name.
+    pub effect: str
+    /// Still sprite ID (`"tconstruct:block/fluid/.../still"`).
+    pub still_tex: str
+    /// Flowing sprite ID.
+    pub flow_tex: str
+    /// Localized English display name.
+    pub name: str
+}
+
+/// One `(modifier_idx, level)` trait or modifier pair.
+@derive(Copy, Eq)
+pub struct ModEntry {
+    /// Index into `TcCatalog.modifiers`.
+    pub mod_idx: u16
+    /// Level (`1..=255`).
+    pub level: u8
+    /// Reserved / incremental flag.
+    pub flags: u8
+    /// Incremental progress toward the next level (`0` when whole).
+    pub progress: u16
+    /// Incremental amount needed per level (`0` when non-incremental).
+    pub needed: u16
+}
+
+/// Parsed plating stats for one armor slot.
+@derive(Copy, Eq)
+pub struct PlatingStats {
+    /// Durability.
+    pub dur: i32
+    /// Armor points (`x100`).
+    pub armor_x100: i32
+    /// Armor toughness (`x100`).
+    pub tough_x100: i32
+    /// Knockback resistance (`x100`).
+    pub kb_x100: i32
+}
+
+/// Parsed Tinkers' material definition, stats, and traits (99 materials).
+pub struct MaterialSpec {
+    /// Short ID (e.g. `"manyullyn"`).
+    pub id: str
+    /// `xxh64(id, 0)` short-ID lookup hash.
+    pub id_hash: u64
+    /// Material tier (`1..=4`).
+    pub tier: u8
+    /// Display RGB (`0x00RRGGBB`).
+    pub color_rgb: u32
+    /// Flags: `1=craftable, 2=hidden, 4=compat, 8=has_plate_equip`.
+    pub flags: u32
+    /// Supported stat-type bitmask.
+    pub stat_mask: u32
+    /// Head durability.
+    pub hd_dur: i32
+    /// Head mining speed (`x100`).
+    pub hd_spd: i32
+    /// Head melee attack (`x100`).
+    pub hd_atk: i32
+    /// Head harvest tier (`0..=4`).
+    pub hd_tier: u8
+    /// Handle durability multiplier delta (`x100`, e.g. `10` = `+10%`).
+    pub hn_dur: i32
+    /// Handle mining speed multiplier delta (`x100`).
+    pub hn_spd: i32
+    /// Handle melee damage multiplier delta (`x100`).
+    pub hn_atk: i32
+    /// Handle melee speed multiplier delta (`x100`).
+    pub hn_aspd: i32
+    /// Limb durability.
+    pub lm_dur: i32
+    /// Limb draw speed delta (`x100`).
+    pub lm_draw: i32
+    /// Limb velocity delta (`x100`).
+    pub lm_vel: i32
+    /// Limb accuracy delta (`x100`).
+    pub lm_acc: i32
+    /// Grip durability delta (`x100`).
+    pub gr_dur: i32
+    /// Grip accuracy delta (`x100`).
+    pub gr_acc: i32
+    /// Grip melee damage (`x100`).
+    pub gr_atk: i32
+    /// Helmet, chestplate, leggings, boots, shield plating stats.
+    pub plating: [PlatingStats; 5]
+    /// Default material traits (up to 4).
+    pub traits: [ModEntry; 4]
+    /// Count of valid `traits`.
+    pub trait_count: u8
+    /// Armor-specific traits (up to 4).
+    pub armor_traits: [ModEntry; 4]
+    /// Count of valid `armor_traits`.
+    pub armor_trait_count: u8
+    /// Display name.
+    pub name: str
+}
+
+/// Parsed tool-part item definition (29 parts).
+pub struct PartSpec {
+    /// Short item ID (e.g. `"pick_head"`).
+    pub id: str
+    /// `xxh64("tconstruct:<id>", 0)`.
+    pub item_hash: u64
+    /// Required `MaterialSpec.stat_mask` bit.
+    pub stat_bit: u32
+    /// Material unit cost (e.g. `2` for `pick_head`, `8` for `hammer_head`).
+    pub cost: i32
+    /// Display name.
+    pub name: str
+}
+
+/// Parsed modular tool or armor definition (45 tools).
+pub struct ToolSpec {
+    /// Short item ID (e.g. `"pickaxe"`).
+    pub id: str
+    /// `xxh64("tconstruct:<id>", 0)`.
+    pub item_hash: u64
+    /// Required part indices into `TcCatalog.parts` (up to 5).
+    pub parts: [u16; 5]
+    /// Number of required parts (`0..=5`).
+    pub part_count: u8
+    /// Primary part index (used for naming & primary repair).
+    pub primary_part: u8
+    /// Base stats (`dur`, `atk`, `aspd`, `mspd`, `arm`, `tgh`, `kb`, `draw`, `vel`, `acc`, `blk`; all except `dur` are `x100`).
+    pub base_dur: i32
+    /// Base attack damage (`x100`).
+    pub base_atk: i32
+    /// Base attack speed (`x100`).
+    pub base_aspd: i32
+    /// Base mining speed (`x100`).
+    pub base_mspd: i32
+    /// Base armor (`x100`).
+    pub base_arm: i32
+    /// Base toughness (`x100`).
+    pub base_tgh: i32
+    /// Base knockback resistance (`x100`).
+    pub base_kb: i32
+    /// Base draw speed (`x100`).
+    pub base_draw: i32
+    /// Base projectile velocity (`x100`).
+    pub base_vel: i32
+    /// Base accuracy (`x100`).
+    pub base_acc: i32
+    /// Base shield block amount (`x100`).
+    pub base_blk: i32
+    /// Tool multipliers (`x100`, `100` = `1.0x`).
+    pub mul_dur: i32
+    /// Attack damage multiplier (`x100`).
+    pub mul_atk: i32
+    /// Attack speed multiplier (`x100`).
+    pub mul_aspd: i32
+    /// Mining speed multiplier (`x100`).
+    pub mul_mspd: i32
+    /// Starting upgrade slots.
+    pub slot_upg: i16
+    /// Starting ability slots.
+    pub slot_abl: i16
+    /// Starting defense slots.
+    pub slot_def: i16
+    /// Starting soul slots.
+    pub slot_soul: i16
+    /// Innate tool traits (up to 4).
+    pub traits: [ModEntry; 4]
+    /// Count of valid `traits`.
+    pub trait_count: u8
+    /// Effective mineable mask: `1=pick, 2=axe, 4=shovel, 8=hoe, 16=sword/shears`.
+    pub eff_mask: u8
+    /// AoE kind: `0=none, 1=3x3, 2=vein, 3=tree`.
+    pub aoe_kind: u8
+    /// Flags: `1=broad(anvil), 2=armor, 4=shield, 8=ranged, 16=melee, 32=staff, 64=ammo`.
+    pub flags: u32
+    /// Default showcase material indices (up to 5).
+    pub def_mats: [u16; 5]
+    /// Armor slot (`0=none, 1=head, 2=chest, 3=legs, 4=feet`).
+    pub armor_slot: u8
+    /// Display name.
+    pub name: str
+}
+
+/// One slot in a Tinker Station / Anvil layout.
+@derive(Copy, Eq)
+pub struct LayoutSlot {
+    /// GUI-relative X coordinate.
+    pub x: i16
+    /// GUI-relative Y coordinate.
+    pub y: i16
+    /// Hint part/item hash.
+    pub icon_hash: u64
+}
+
+/// Parsed Tinker Station / Anvil tool-building layout (23 layouts).
+pub struct StationLayout {
+    /// Layout ID (usually matches tool ID).
+    pub id: str
+    /// Sort order.
+    pub sort_idx: i32
+    /// Icon item hash.
+    pub icon_hash: u64
+    /// Matching `ToolSpec` index or `IDX_NONE_U16`.
+    pub tool_idx: u16
+    /// Input slot positions (up to 5).
+    pub slots: [LayoutSlot; 5]
+    /// Number of input slots (`1..=5`).
+    pub slot_count: u8
+    /// Display name.
+    pub name: str
+}
+
+/// One `stat_boost` module inside a `ModifierSpec`.
+@derive(Copy, Eq)
+pub struct StatBoost {
+    /// Stat index (`0=dur,1=atk,2=aspd,3=mspd,4=arm,5=tgh,6=kb,7=draw,8=vel,9=acc,10=proj,11=reach`).
+    pub stat: u8
+    /// Operation (`0=add,1=mul_base,2=mul_cond,3=mul_all,4=percent`).
+    pub op: u8
+    /// `1` when restricted to armor.
+    pub armor_only: u8
+    /// Flat amount (`x100`).
+    pub flat_x100: i32
+    /// Per-level amount (`x100`).
+    pub each_x100: i32
+}
+
+/// Parsed modifier or trait definition (339 entries).
+pub struct ModifierSpec {
+    /// Short ID (e.g. `"diamond"`, `"haste"`).
+    pub id: str
+    /// `xxh64(id, 0)`.
+    pub id_hash: u64
+    /// Display RGB (`0x00RRGGBB`).
+    pub color_rgb: u32
+    /// True when level I is hidden (`no_levels`).
+    pub no_level: bool
+    /// `custom_model_data.flags` index (`1..=16`, or `0` if no overlay).
+    pub vis_idx: u8
+    /// Start offset in `TcCatalog.stat_boosts`.
+    pub boost_off: u32
+    /// Number of `StatBoost` entries.
+    pub boost_len: u16
+    /// Bonus upgrade slots per level.
+    pub add_upg: i8
+    /// Bonus ability slots per level.
+    pub add_abl: i8
+    /// Bonus defense slots per level.
+    pub add_def: i8
+    /// Minimum harvest tier granted (`0` = none, `3` = diamond, `4` = netherite).
+    pub tier_set: u8
+    /// Display name.
+    pub name: str
+    /// Short description.
+    pub desc: str
+}
+
+/// Compiled melting / ore_melting / damagable_melting recipe.
+@derive(Copy, Eq)
+pub struct MeltingRecipe {
+    /// Input item hash.
+    pub item_hash: u64
+    /// Output fluid hash.
+    pub fluid_hash: u64
+    /// Output amount in mB (before ore rate).
+    pub amount: i64
+    /// Required temperature in Celsius.
+    pub temp_c: i32
+    /// Base melting time in ticks.
+    pub time: i32
+    /// Ore rate kind (`0=none, 1=metal, 2=gem`).
+    pub rate: u8
+    /// True if damageable (scales with remaining durability).
+    pub damageable: bool
+    /// Optional Foundry byproduct fluid hash (`0` if none).
+    pub bp_fluid: u64
+    /// Optional Foundry byproduct amount in mB.
+    pub bp_amount: i64
+    /// Byproduct ore rate kind.
+    pub bp_rate: u8
+}
+
+/// Compiled material melting recipe (for melting tool parts).
+@derive(Copy, Eq)
+pub struct MatMeltingRecipe {
+    /// Material index.
+    pub mat_idx: u16
+    /// Output fluid hash.
+    pub fluid_hash: u64
+    /// Output mB per 1 material cost.
+    pub amount: i64
+    /// Required temperature in Celsius.
+    pub temp_c: i32
+}
+
+/// Compiled alloy recipe (up to 4 input fluids).
+@derive(Copy, Eq)
+pub struct AlloyRecipe {
+    /// Output fluid hash.
+    pub out_fluid: u64
+    /// Output amount in mB.
+    pub out_amount: i64
+    /// Required temperature in Celsius.
+    pub temp_c: i32
+    /// Input fluid stacks (up to 4).
+    pub inputs: [FluidStack; 4]
+    /// Number of inputs (`2..=4`).
+    pub input_count: u8
+}
+
+/// Compiled melting fuel recipe.
+@derive(Copy, Eq)
+pub struct FuelRecipe {
+    /// Fluid hash (`0` for solid heater fuel).
+    pub fluid_hash: u64
+    /// Fluid consumed per burn cycle (mB).
+    pub amount: i64
+    /// Duration in ticks.
+    pub duration: i32
+    /// Heat rate (10 = lava, 15 = blazing blood, 8 = solid).
+    pub rate: i32
+    /// Temperature in Celsius.
+    pub temp_c: i32
+}
+
+/// Compiled entity melting recipe.
+@derive(Copy, Eq)
+pub struct EntityMeltingRecipe {
+    /// Entity type hash.
+    pub entity_hash: u64
+    /// Output fluid hash.
+    pub fluid_hash: u64
+    /// Output mB per damage tick.
+    pub amount: i64
+    /// Damage dealt per cycle.
+    pub damage: i32
+}
+
+/// Compiled table or basin item casting recipe.
+@derive(Copy, Eq)
+pub struct CastingRecipe {
+    /// Cast item hash (`0` when no cast required).
+    pub cast_hash: u64
+    /// True if cast is consumed.
+    pub consume_cast: bool
+    /// True if output replaces input slot (`switch_slots`, e.g. gold cast creation).
+    pub switch_slots: bool
+    /// Input fluid hash.
+    pub fluid_hash: u64
+    /// Required fluid amount in mB.
+    pub amount: i64
+    /// Output item hash.
+    pub result_hash: u64
+    /// Output count.
+    pub result_count: i32
+    /// Cooling time in ticks.
+    pub cool_time: i32
+}
+
+/// Compiled material-part casting recipe (cast + molten material -> tool part).
+@derive(Copy, Eq)
+pub struct MatCastRecipe {
+    /// True for basin, false for table.
+    pub is_basin: bool
+    /// Cast item hash (`0` if none).
+    pub cast_hash: u64
+    /// True if cast is consumed (sand/red sand casts).
+    pub consume_cast: bool
+    /// Material cost multiplier.
+    pub item_cost: i32
+    /// Output part item hash.
+    pub result_hash: u64
+}
+
+/// Compiled composite casting recipe (part of `input_mat` + fluid -> part of `output_mat`).
+@derive(Copy, Eq)
+pub struct CompCastRecipe {
+    /// True for basin, false for table.
+    pub is_basin: bool
+    /// Part item hash.
+    pub part_hash: u64
+    /// Material cost multiplier.
+    pub item_cost: i32
+}
+
+/// Compiled tool casting recipe (e.g. shield core + molten metal -> plate shield).
+@derive(Copy, Eq)
+pub struct ToolCastRecipe {
+    /// True for basin, false for table.
+    pub is_basin: bool
+    /// Cast item hash.
+    pub cast_hash: u64
+    /// True if cast is consumed.
+    pub consume_cast: bool
+    /// Material cost multiplier.
+    pub item_cost: i32
+    /// Output tool item hash.
+    pub result_hash: u64
+}
+
+/// Compiled sand-cast molding recipe.
+@derive(Copy, Eq)
+pub struct MoldingRecipe {
+    /// `0` = sand cast, `1` = red sand cast, `2` = exact `mat_hash`.
+    pub sand_kind: u8
+    /// Exact material item hash when `sand_kind == 2`.
+    pub mat_hash: u64
+    /// Pattern item hash (`0` = empty hand reset to blank).
+    pub pattern_hash: u64
+    /// Result cast item hash.
+    pub result_hash: u64
+    /// True if pattern item is consumed.
+    pub consume_pattern: bool
+}
+
+/// Compiled material-item value recipe (for Part Builder & Tinker Station repair).
+@derive(Copy, Eq)
+pub struct MatItemRecipe {
+    /// Input item hash.
+    pub item_hash: u64
+    /// Material index.
+    pub mat_idx: u16
+    /// Material value granted per `needed` items.
+    pub value: i32
+    /// Items needed per `value`.
+    pub needed: i32
+    /// Optional leftover item hash.
+    pub leftover_hash: u64
+    /// Optional leftover count per unit.
+    pub leftover_count: i32
+}
+
+/// Compiled material-fluid recipe (for casting parts & composites).
+@derive(Copy, Eq)
+pub struct MatFluidRecipe {
+    /// Input fluid hash.
+    pub fluid_hash: u64
+    /// Fluid mB per 1 material unit.
+    pub amount: i64
+    /// Temperature in Celsius.
+    pub temp_c: i32
+    /// Required input material index for composite casting (`IDX_NONE_U16` for direct casting).
+    pub input_mat: u16
+    /// Output material index.
+    pub output_mat: u16
+}
+
+/// Compiled Part Builder tool-part recipe.
+pub struct PartBuildRecipe {
+    /// Pattern short ID.
+    pub pattern: str
+    /// Material cost.
+    pub cost: i32
+    /// Output part item hash.
+    pub result_hash: u64
+    /// Output count.
+    pub result_count: i32
+    /// Index into `TcCatalog.parts`.
+    pub part_idx: u16
+}
+
+/// Compiled Part Builder item recipe (sand -> 4 sand casts, etc.).
+pub struct ItemPartRecipe {
+    /// Pattern short ID.
+    pub pattern: str
+    /// Input pattern-slot item hash.
+    pub ing_hash: u64
+    /// Cost.
+    pub cost: i32
+    /// Output item hash.
+    pub result_hash: u64
+    /// Output count.
+    pub result_count: i32
+}
+
+/// One ingredient slot in a `ModifierRecipe` (up to 3 accepted item hashes).
+@derive(Copy, Eq)
+pub struct ModIng {
+    /// Accepted item hashes (`0` = unused).
+    pub alts: [u64; 3]
+    /// Required count.
+    pub count: i32
+}
+
+/// Compiled Tinker Station / Anvil modifier recipe.
+@derive(Copy, Eq)
+pub struct ModifierRecipe {
+    /// Modifier index.
+    pub mod_idx: u16
+    /// Slot kind (`SLOT_*`).
+    pub slot_kind: u8
+    /// Slot cost.
+    pub slot_cost: u8
+    /// Minimum resulting level.
+    pub min_lvl: u8
+    /// Maximum resulting level.
+    pub max_lvl: u8
+    /// Tool category bitmask.
+    pub tool_mask: u8
+    /// Input ingredients (up to 5).
+    pub inputs: [ModIng; 5]
+    /// Number of inputs (`1..=5`).
+    pub input_count: u8
+}
+
+/// Compiled incremental modifier recipe (e.g. redstone -> haste, quartz -> sharpness).
+@derive(Copy, Eq)
+pub struct IncModRecipe {
+    /// Modifier index.
+    pub mod_idx: u16
+    /// Slot kind (`SLOT_*`).
+    pub slot_kind: u8
+    /// Slot cost (charged when entering a new level).
+    pub slot_cost: u8
+    /// Minimum level.
+    pub min_lvl: u8
+    /// Maximum level.
+    pub max_lvl: u8
+    /// Tool category bitmask.
+    pub tool_mask: u8
+    /// Input item hash.
+    pub ing_hash: u64
+    /// Progress granted per item.
+    pub amt_per: u16
+    /// Progress needed per full level.
+    pub needed_per_lvl: u16
+}
+
+/// Compiled overslime restore recipe.
+@derive(Copy, Eq)
+pub struct OverslimeRecipe {
+    /// Input item hash.
+    pub item_hash: u64
+    /// Overslime restored per item.
+    pub restore: i32
+}
+
+/// Compiled modifier salvage recipe (for Modifier Worktable slot refund).
+@derive(Copy, Eq)
+pub struct SalvageRecipe {
+    /// Modifier index.
+    pub mod_idx: u16
+    /// Refunded slot kind (`SLOT_*`).
+    pub slot_kind: u8
+    /// Refunded slot count.
+    pub slot_cost: u8
+}
+
+/// Compiled severing drop recipe.
+@derive(Copy, Eq)
+pub struct SeveringRecipe {
+    /// Entity type hash.
+    pub entity_hash: u64
+    /// Dropped item hash.
+    pub result_hash: u64
+    /// Drop count.
+    pub count: i32
+}
+
+/// One parsed guidebook page.
+pub struct BookPage {
+    /// Book index (`0..=5`).
+    pub book_idx: u8
+    /// Section name.
+    pub section: str
+    /// Page title.
+    pub title: str
+    /// Page body prose.
+    pub body: str
+}
+
+/// Complete immutable runtime catalog for Tinkers' Construct.
+pub struct TcCatalog {
+    /// All 72 Tinkers' fluids + 2 vanilla fluids (`water`, `lava`).
+    pub fluids: Vec<FluidSpec>
+    /// `fluid_hash -> fluids` index.
+    pub fluid_by_hash: Map<u64, u32>
+    /// `bucket_hash -> fluids` index.
+    pub fluid_by_bucket: Map<u64, u32>
+    /// `fluid_block_hash -> fluids` index.
+    pub fluid_by_block: Map<u64, u32>
+    /// All registered `tconstruct:*` item `hash -> max_stack`.
+    pub item_max_stack: Map<u64, u16>
+    /// All registered `tconstruct:*` item `hash -> full ID string`.
+    pub item_id_by_hash: Map<u64, str>
+    /// All registered `tconstruct:*` item `hash -> display name`.
+    pub item_name_by_hash: Map<u64, str>
+    /// Set of valid `seared` smeltery wall/floor block hashes.
+    pub seared_blocks: Set<u64>
+    /// Set of valid `scorched` foundry wall/floor block hashes.
+    pub scorched_blocks: Set<u64>
+    /// Set of cast item hashes (for `cast_chest`).
+    pub cast_items: Set<u64>
+    /// Set of sand cast hashes (non-red).
+    pub sand_casts: Set<u64>
+    /// Set of red sand cast hashes.
+    pub red_sand_casts: Set<u64>
+    /// All 99 materials.
+    pub materials: Vec<MaterialSpec>
+    /// `xxh64(short_id, 0) -> materials` index.
+    pub mat_by_hash: Map<u64, u16>
+    /// All 29 tool parts.
+    pub parts: Vec<PartSpec>
+    /// `item_hash -> parts` index.
+    pub part_by_hash: Map<u64, u16>
+    /// All 45 modular tools & armor.
+    pub tools: Vec<ToolSpec>
+    /// `item_hash -> tools` index.
+    pub tool_by_hash: Map<u64, u16>
+    /// All 23 Tinker Station layouts (sorted by `sort_idx`).
+    pub layouts: Vec<StationLayout>
+    /// All 339 modifiers & traits.
+    pub modifiers: Vec<ModifierSpec>
+    /// `xxh64(short_id, 0) -> modifiers` index.
+    pub mod_by_hash: Map<u64, u16>
+    /// Flat CSR array of `StatBoost` referenced by `ModifierSpec`.
+    pub stat_boosts: Vec<StatBoost>
+    /// Compiled melting recipes.
+    pub melting: Vec<MeltingRecipe>
+    /// `item_hash -> melting` index.
+    pub melting_by_item: Map<u64, u32>
+    /// Compiled material-melting recipes.
+    pub mat_melting: Vec<MatMeltingRecipe>
+    /// Compiled alloy recipes.
+    pub alloys: Vec<AlloyRecipe>
+    /// Compiled melting fuels.
+    pub fuels: Vec<FuelRecipe>
+    /// Compiled entity melting recipes.
+    pub entity_melting: Vec<EntityMeltingRecipe>
+    /// Compiled casting table recipes.
+    pub cast_table: Vec<CastingRecipe>
+    /// Compiled casting basin recipes.
+    pub cast_basin: Vec<CastingRecipe>
+    /// Compiled material casting recipes.
+    pub mat_cast: Vec<MatCastRecipe>
+    /// Compiled composite casting recipes.
+    pub comp_cast: Vec<CompCastRecipe>
+    /// Compiled tool casting recipes.
+    pub tool_cast: Vec<ToolCastRecipe>
+    /// Compiled molding recipes.
+    pub molding: Vec<MoldingRecipe>
+    /// Compiled material-item recipes.
+    pub mat_items: Vec<MatItemRecipe>
+    /// `item_hash -> mat_items` index.
+    pub mat_item_by_hash: Map<u64, u32>
+    /// Compiled material-fluid recipes.
+    pub mat_fluids: Vec<MatFluidRecipe>
+    /// Compiled Part Builder tool-part recipes.
+    pub part_builder: Vec<PartBuildRecipe>
+    /// Compiled Part Builder item recipes (sand casts).
+    pub item_part_builder: Vec<ItemPartRecipe>
+    /// Compiled modifier recipes.
+    pub mod_recipes: Vec<ModifierRecipe>
+    /// Compiled incremental modifier recipes.
+    pub inc_mod_recipes: Vec<IncModRecipe>
+    /// Compiled overslime recipes.
+    pub overslime: Vec<OverslimeRecipe>
+    /// Compiled modifier salvage recipes.
+    pub salvage: Vec<SalvageRecipe>
+    /// Compiled severing recipes.
+    pub severing: Vec<SeveringRecipe>
+    /// All 225 parsed guidebook pages.
+    pub book_pages: Vec<BookPage>
+    /// Precomputed `MCP1` key hashes.
+    pub k_tool: u64
+    /// `xxh64(KEY_TC_PART, 0)`.
+    pub k_part: u64
+    /// `xxh64(KEY_TC_FLUID, 0)`.
+    pub k_fluid: u64
+    /// `xxh64(KEY_TC_CRYSTAL, 0)`.
+    pub k_crystal: u64
+    /// `xxh64(KEY_TC_SLOT, 0)`.
+    pub k_slot: u64
+    /// `xxh64(marrow.MATERIAL_OVERRIDES_KEY, 0)`.
+    pub k_materials: u64
+    /// Cached key modifier indices for zero-alloc hot-path checks.
+    pub m_overslime: u16
+    /// `reinforced` modifier index.
+    pub m_reinforced: u16
+    /// `unbreakable` modifier index.
+    pub m_unbreakable: u16
+    /// `silky` modifier index.
+    pub m_silky: u16
+    /// `luck` modifier index.
+    pub m_luck: u16
+    /// `autosmelt` modifier index.
+    pub m_autosmelt: u16
+    /// `magnetic` modifier index.
+    pub m_magnetic: u16
+    /// `expanded` modifier index.
+    pub m_expanded: u16
+    /// `fiery` modifier index.
+    pub m_fiery: u16
+    /// `knockback` modifier index.
+    pub m_knockback: u16
+    /// `severing` modifier index.
+    pub m_severing: u16
+    /// `necrotic` modifier index.
+    pub m_necrotic: u16
+    /// `lacerating` modifier index.
+    pub m_lacerating: u16
+    /// `experienced` modifier index.
+    pub m_experienced: u16
+    /// `soulbound` modifier index.
+    pub m_soulbound: u16
+    /// `glowing` modifier index.
+    pub m_glowing: u16
+    /// `netherite` modifier index.
+    pub m_netherite: u16
+    /// `diamond` modifier index.
+    pub m_diamond: u16
+    /// `emerald` modifier index.
+    pub m_emerald: u16
+    /// `haste` modifier index.
+    pub m_haste: u16
+    /// `sharpness` modifier index.
+    pub m_sharpness: u16
+    /// `reach` modifier index.
+    pub m_reach: u16
+    /// `looting` modifier index.
+    pub m_looting: u16
+    /// `firestarter` modifier index.
+    pub m_firestarter: u16
+    /// `tilling` modifier index.
+    pub m_tilling: u16
+    /// `pathing` modifier index.
+    pub m_pathing: u16
+    /// `stripping` modifier index.
+    pub m_stripping: u16
+    /// `bouncy` modifier index.
+    pub m_bouncy: u16
+    /// `double_jump` modifier index.
+    pub m_double_jump: u16
+    /// `thorns` modifier index.
+    pub m_thorns: u16
+    /// `dyed` modifier index.
+    pub m_dyed: u16
+    /// `worldbound` modifier index.
+    pub m_worldbound: u16
+    /// `aqua_affinity` modifier index.
+    pub m_aqua_affinity: u16
+    /// `respiration` modifier index.
+    pub m_respiration: u16
+    /// `depth_strider` modifier index.
+    pub m_depth_strider: u16
+    /// `feather_falling` modifier index.
+    pub m_feather_falling: u16
+    /// `frost_walker` modifier index.
+    pub m_frost_walker: u16
+    /// `protection` modifier index.
+    pub m_protection: u16
+    /// `fire_protection` modifier index.
+    pub m_fire_protection: u16
+    /// `blast_protection` modifier index.
+    pub m_blast_protection: u16
+    /// `projectile_protection` modifier index.
+    pub m_projectile_protection: u16
+    /// `smite` modifier index.
+    pub m_smite: u16
+    /// `bane_of_sssss` modifier index.
+    pub m_bane: u16
+    /// `killager` modifier index.
+    pub m_killager: u16
+    /// `antibrittle` / `jagged` modifier index.
+    pub m_jagged: u16
+    /// `stonebound` modifier index.
+    pub m_stonebound: u16
+    /// `ecological` / `cultivated` modifier index.
+    pub m_cultivated: u16
+    /// `overgrowth` modifier index.
+    pub m_overgrowth: u16
+    /// `overcast` modifier index.
+    pub m_overcast: u16
+    /// `overforced` modifier index.
+    pub m_overforced: u16
+    /// `flinging` modifier index.
+    pub m_flinging: u16
+    /// `springing` modifier index.
+    pub m_springing: u16
+    /// `bonking` modifier index.
+    pub m_bonking: u16
+    /// `warping` modifier index.
+    pub m_warping: u16
+    /// `squeaky` / `padded` modifier index.
+    pub m_padded: u16
+    /// `shiny` modifier index.
+    pub m_shiny: u16
+    /// `swiftstrike` modifier index.
+    pub m_swiftstrike: u16
+}
+
+priv fn empty_mod_entry() -> ModEntry {
+    ModEntry { mod_idx: IDX_NONE_U16, level: 0u8, flags: 0u8, progress: 0u16, needed: 0u16 }
+}
+
+priv fn empty_plating() -> PlatingStats {
+    PlatingStats { dur: 0i32, armor_x100: 0i32, tough_x100: 0i32, kb_x100: 0i32 }
+}
+
+priv fn parse_plating4(s: str) -> PlatingStats {
+    let p: Vec<str> = s.split(",")
+    if p.len() < 4u64 { return empty_plating() }
+    PlatingStats {
+        dur: parse_i32_or(p[0u64], 0i32),
+        armor_x100: parse_i32_or(p[1u64], 0i32),
+        tough_x100: parse_i32_or(p[2u64], 0i32),
+        kb_x100: parse_i32_or(p[3u64], 0i32),
+    }
+}
+
+priv fn parse_traits4(s: str, mod_map: Map<u64, u16>) -> ([ModEntry; 4], u8) {
+    let arr: [ModEntry; 4] = [empty_mod_entry(); 4]
+    if s.is_empty() { return (arr, 0u8) }
+    let ps: Vec<str> = s.split(",")
+    let cnt: u64 = 0u64
+    let i: u64 = 0u64
+    while i < ps.len() && cnt < 4u64 {
+        let kv: Vec<str> = ps[i].split(":")
+        if kv.len() >= 1u64 && !kv[0u64].is_empty() {
+            let h: u64 = std.hash.xxh64(kv[0u64], 0u64)
+            if mod_map.lookup(h) is .Some(mi) {
+                let lv: i32 = if kv.len() >= 2u64 { parse_i32_or(kv[1u64], 1i32) } else { 1i32 }
+                let lvu: u8 = std.num.clamp(lv, 1i32, 255i32).to_u8()
+                arr[cnt] = ModEntry { mod_idx: mi, level: lvu, flags: 0u8, progress: 0u16, needed: 0u16 }
+                cnt += 1u64
+            }
+        }
+        i += 1u64
+    }
+    (arr, cnt.to_u8())
+}
+
+priv fn find_mod_or_none(m: Map<u64, u16>, id: str) -> u16 {
+    m.lookup(std.hash.xxh64(id, 0u64)) ?? IDX_NONE_U16
+}
+
+priv fn parse_lines_of(chunks: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = Vec.new<str>()
+    let ci: u64 = 0u64
+    while ci < chunks.len() {
+        let ls: Vec<str> = chunks[ci].lines()
+        let li: u64 = 0u64
+        while li < ls.len() {
+            if !ls[li].is_empty() {
+                out.push(ls[li].clone())
+            }
+            li += 1u64
+        }
+        ci += 1u64
+    }
+    out
+}
+
+priv fn push_vanilla_fluid(mut cat: TcCatalog, id: str, path: str, bucket: str, temp_k: i32, light: u8, rgb: u32, hot: bool, still: str, flow: str, name: str) {
+    let h: u64 = full_hash(id)
+    let bh: u64 = full_hash(bucket)
+    let idx: u32 = cat.fluids.len().to_u32()
+    cat.fluids.push(FluidSpec {
+        id: id.clone(), path: path.clone(), hash: h, block_hash: h, bucket_hash: bh,
+        temp_k, light, density: if hot { 3000i32 } else { 1000i32 },
+        viscosity: if hot { 6000i32 } else { 1000i32 },
+        tint_rgba: 0xFFFF_FFFFu32, avg_rgb: rgb, fog_rgba: rgb_to_rgba(rgb),
+        fog_start: 0.25f32, fog_end: 4.0f32,
+        flags: if hot { 1u32 } else { 16u32 },
+        slope_find: if hot { 2u8 } else { 4u8 }, drop_off: if hot { 2u8 } else { 1u8 },
+        tick_delay: if hot { 30u16 } else { 5u16 }, unit_kind: UNIT_BUCKET,
+        burn_sec: if hot { 15i32 } else { 0i32 }, burn_dmg_x10: if hot { 40i32 } else { 0i32 },
+        effect: "".clone(), still_tex: still.clone(), flow_tex: flow.clone(), name: name.clone(),
+    })
+    cat.fluid_by_hash.insert(h, idx)
+    cat.fluid_by_bucket.insert(bh, idx)
+}
+
+priv fn load_catalog_items_fluids(mut cat: TcCatalog) {
+    // Fluids
+    let fc: Vec<str> = Vec.new<str>()
+    raw_fluid_chunks(mut fc)
+    let fl: Vec<str> = parse_lines_of(fc)
+    let i: u64 = 0u64
+    while i < fl.len() {
+        let p: Vec<str> = fl[i].split("|")
+        if p.len() >= 22u64 {
+            let path: str = p[0u64].clone()
+            let full: str = "tconstruct:${path}"
+            let h: u64 = full_hash(full)
+            let flags: u32 = parse_u32_or(p[10u64], 0u32)
+            let unp: bool = (flags & 4u32) != 0u32
+            let blkh: u64 = if unp { 0u64 } else { tc_hash("${path}_fluid") }
+            let bkth: u64 = if p[20u64].is_empty() { 0u64 } else { full_hash(p[20u64]) }
+            let idx: u32 = cat.fluids.len().to_u32()
+            cat.fluids.push(FluidSpec {
+                id: full, path, hash: h, block_hash: blkh, bucket_hash: bkth,
+                temp_k: parse_i32_or(p[1u64], 300i32),
+                light: parse_u32_or(p[2u64], 0u32).to_u8(),
+                density: parse_i32_or(p[3u64], 1000i32),
+                viscosity: parse_i32_or(p[4u64], 1000i32),
+                tint_rgba: parse_hex_u32(p[5u64], 0xFFFF_FFFFu32),
+                avg_rgb: parse_hex_u32(p[6u64], 0xC06020u32),
+                fog_rgba: parse_hex_u32(p[7u64], 0xC06020FFu32),
+                fog_start: parse_i32_or(p[8u64], 25i32).to_f32() * 0.01f32,
+                fog_end: parse_i32_or(p[9u64], 200i32).to_f32() * 0.01f32,
+                flags,
+                slope_find: parse_u32_or(p[11u64], 4u32).to_u8(),
+                drop_off: parse_u32_or(p[12u64], 1u32).to_u8(),
+                tick_delay: parse_u32_or(p[13u64], 5u32).to_u16(),
+                unit_kind: parse_u32_or(p[14u64], 0u32).to_u8(),
+                burn_sec: parse_i32_or(p[15u64], 0i32),
+                burn_dmg_x10: parse_i32_or(p[16u64], 0i32),
+                effect: p[17u64].clone(),
+                still_tex: p[18u64].clone(),
+                flow_tex: p[19u64].clone(),
+                name: p[21u64].clone(),
+            })
+            cat.fluid_by_hash.insert(h, idx)
+            if bkth != 0u64 { cat.fluid_by_bucket.insert(bkth, idx) }
+            if blkh != 0u64 { cat.fluid_by_block.insert(blkh, idx) }
+        }
+        i += 1u64
+    }
+    push_vanilla_fluid(mut cat, "minecraft:water", "water", "minecraft:water_bucket", 300i32, 0u8, 0x3F76E4u32, false, "minecraft:block/water_still", "minecraft:block/water_flow", "Water")
+    push_vanilla_fluid(mut cat, "minecraft:lava", "lava", "minecraft:lava_bucket", 1300i32, 15u8, 0xE86A17u32, true, "minecraft:block/lava_still", "minecraft:block/lava_flow", "Lava")
+
+    // Items
+    let ic: Vec<str> = Vec.new<str>()
+    raw_item_chunks(mut ic)
+    let il: Vec<str> = parse_lines_of(ic)
+    i = 0u64
+    while i < il.len() {
+        let p: Vec<str> = il[i].split("|")
+        if p.len() >= 13u64 {
+            let path: str = p[0u64].clone()
+            let full: str = "tconstruct:${path}"
+            let h: u64 = full_hash(full)
+            let ms: u16 = parse_u32_or(p[3u64], 64u32).to_u16()
+            cat.item_max_stack.insert(h, ms)
+            cat.item_id_by_hash.insert(h, full)
+            cat.item_name_by_hash.insert(h, p[12u64].clone())
+            if path.ends_with("_cast") {
+                let _ = cat.cast_items.insert(h)
+                if path.ends_with("_red_sand_cast") {
+                    let _ = cat.red_sand_casts.insert(h)
+                } else if path.ends_with("_sand_cast") {
+                    let _ = cat.sand_casts.insert(h)
+                }
+            }
+        }
+        i += 1u64
+    }
+
+    // Valid Smeltery (seared) & Foundry (scorched) structural blocks
+    let seared_names: [str; 19] = [
+        "seared_stone", "seared_cobble", "seared_paver", "seared_bricks",
+        "seared_cracked_bricks", "seared_fancy_bricks", "seared_triangle_bricks",
+        "seared_lamp", "seared_glass", "seared_tinted_glass", "seared_soul_glass",
+        "seared_ladder", "seared_drain", "seared_duct", "seared_chute",
+        "seared_fuel_tank", "seared_fuel_gauge", "seared_ingot_tank", "seared_ingot_gauge",
+    ]
+    i = 0u64
+    while i < 19u64 {
+        let _ = cat.seared_blocks.insert(tc_hash(seared_names[i]))
+        i += 1u64
+    }
+    let _ = cat.seared_blocks.insert(tc_hash("smeltery_controller"))
+
+    let scorched_names: [str; 17] = [
+        "scorched_stone", "polished_scorched_stone", "scorched_bricks",
+        "scorched_road", "chiseled_scorched_bricks", "scorched_lamp",
+        "scorched_glass", "scorched_tinted_glass", "scorched_soul_glass",
+        "scorched_ladder", "scorched_drain", "scorched_duct", "scorched_chute",
+        "scorched_fuel_tank", "scorched_fuel_gauge", "scorched_ingot_tank", "scorched_ingot_gauge",
+    ]
+    i = 0u64
+    while i < 17u64 {
+        let _ = cat.scorched_blocks.insert(tc_hash(scorched_names[i]))
+        i += 1u64
+    }
+    let _ = cat.scorched_blocks.insert(tc_hash("foundry_controller"))
+}
+
+priv fn load_tinkering(mut cat: TcCatalog) {
+    // 1. Modifiers first (so material & tool traits resolve indices!)
+    let mc: Vec<str> = Vec.new<str>()
+    raw_modifier_chunks(mut mc)
+    let ml: Vec<str> = parse_lines_of(mc)
+    let i: u64 = 0u64
+    while i < ml.len() {
+        let p: Vec<str> = ml[i].split("|")
+        if p.len() >= 9u64 {
+            let id: str = p[0u64].clone()
+            let h: u64 = std.hash.xxh64(id, 0u64)
+            let boff: u32 = cat.stat_boosts.len().to_u32()
+            let blen: u16 = 0u16
+            if !p[4u64].is_empty() {
+                let bs: Vec<str> = p[4u64].split(",")
+                let bi: u64 = 0u64
+                while bi < bs.len() {
+                    let kv: Vec<str> = bs[bi].split(":")
+                    if kv.len() >= 5u64 {
+                        cat.stat_boosts.push(StatBoost {
+                            stat: parse_u32_or(kv[0u64], 0u32).to_u8(),
+                            op: parse_u32_or(kv[1u64], 0u32).to_u8(),
+                            armor_only: parse_u32_or(kv[4u64], 0u32).to_u8(),
+                            flat_x100: parse_i32_or(kv[2u64], 0i32),
+                            each_x100: parse_i32_or(kv[3u64], 0i32),
+                        })
+                        blen += 1u16
+                    }
+                    bi += 1u64
+                }
+            }
+            let sl: Vec<str> = p[5u64].split(",")
+            let su: i8 = if sl.len() >= 1u64 { std.num.clamp(parse_i32_or(sl[0u64], 0i32), -16i32, 16i32).to_i8() } else { 0i8 }
+            let sa: i8 = if sl.len() >= 2u64 { std.num.clamp(parse_i32_or(sl[1u64], 0i32), -16i32, 16i32).to_i8() } else { 0i8 }
+            let sd: i8 = if sl.len() >= 3u64 { std.num.clamp(parse_i32_or(sl[2u64], 0i32), -16i32, 16i32).to_i8() } else { 0i8 }
+            let idx: u16 = cat.modifiers.len().to_u16()
+            cat.modifiers.push(ModifierSpec {
+                id, id_hash: h,
+                color_rgb: parse_hex_u32(p[1u64], 0xAAAAAAu32),
+                no_level: parse_u32_or(p[2u64], 0u32) != 0u32,
+                vis_idx: parse_u32_or(p[3u64], 0u32).to_u8(),
+                boost_off: boff, boost_len: blen,
+                add_upg: su, add_abl: sa, add_def: sd,
+                tier_set: parse_u32_or(p[6u64], 0u32).to_u8(),
+                name: p[7u64].clone(),
+                desc: p[8u64].clone(),
+            })
+            cat.mod_by_hash.insert(h, idx)
+        }
+        i += 1u64
+    }
+
+    // Cache hot modifier indices
+    cat.m_overslime = find_mod_or_none(cat.mod_by_hash, "overslime")
+    cat.m_reinforced = find_mod_or_none(cat.mod_by_hash, "reinforced")
+    cat.m_unbreakable = find_mod_or_none(cat.mod_by_hash, "unbreakable")
+    cat.m_silky = find_mod_or_none(cat.mod_by_hash, "silky")
+    cat.m_luck = find_mod_or_none(cat.mod_by_hash, "luck")
+    cat.m_autosmelt = find_mod_or_none(cat.mod_by_hash, "autosmelt")
+    cat.m_magnetic = find_mod_or_none(cat.mod_by_hash, "magnetic")
+    cat.m_expanded = find_mod_or_none(cat.mod_by_hash, "expanded")
+    cat.m_fiery = find_mod_or_none(cat.mod_by_hash, "fiery")
+    cat.m_knockback = find_mod_or_none(cat.mod_by_hash, "knockback")
+    cat.m_severing = find_mod_or_none(cat.mod_by_hash, "severing")
+    cat.m_necrotic = find_mod_or_none(cat.mod_by_hash, "necrotic")
+    cat.m_lacerating = find_mod_or_none(cat.mod_by_hash, "lacerating")
+    cat.m_experienced = find_mod_or_none(cat.mod_by_hash, "experienced")
+    cat.m_soulbound = find_mod_or_none(cat.mod_by_hash, "soulbound")
+    cat.m_glowing = find_mod_or_none(cat.mod_by_hash, "glowing")
+    cat.m_netherite = find_mod_or_none(cat.mod_by_hash, "netherite")
+    cat.m_diamond = find_mod_or_none(cat.mod_by_hash, "diamond")
+    cat.m_emerald = find_mod_or_none(cat.mod_by_hash, "emerald")
+    cat.m_haste = find_mod_or_none(cat.mod_by_hash, "haste")
+    cat.m_sharpness = find_mod_or_none(cat.mod_by_hash, "sharpness")
+    cat.m_reach = find_mod_or_none(cat.mod_by_hash, "reach")
+    cat.m_looting = find_mod_or_none(cat.mod_by_hash, "looting")
+    cat.m_firestarter = find_mod_or_none(cat.mod_by_hash, "firestarter")
+    cat.m_tilling = find_mod_or_none(cat.mod_by_hash, "tilling")
+    cat.m_pathing = find_mod_or_none(cat.mod_by_hash, "pathing")
+    cat.m_stripping = find_mod_or_none(cat.mod_by_hash, "stripping")
+    cat.m_bouncy = find_mod_or_none(cat.mod_by_hash, "bouncy")
+    cat.m_double_jump = find_mod_or_none(cat.mod_by_hash, "double_jump")
+    cat.m_thorns = find_mod_or_none(cat.mod_by_hash, "thorns")
+    cat.m_dyed = find_mod_or_none(cat.mod_by_hash, "dyed")
+    cat.m_worldbound = find_mod_or_none(cat.mod_by_hash, "worldbound")
+    cat.m_aqua_affinity = find_mod_or_none(cat.mod_by_hash, "aqua_affinity")
+    cat.m_respiration = find_mod_or_none(cat.mod_by_hash, "respiration")
+    cat.m_depth_strider = find_mod_or_none(cat.mod_by_hash, "depth_strider")
+    cat.m_feather_falling = find_mod_or_none(cat.mod_by_hash, "feather_falling")
+    cat.m_frost_walker = find_mod_or_none(cat.mod_by_hash, "frost_walker")
+    cat.m_protection = find_mod_or_none(cat.mod_by_hash, "protection")
+    cat.m_fire_protection = find_mod_or_none(cat.mod_by_hash, "fire_protection")
+    cat.m_blast_protection = find_mod_or_none(cat.mod_by_hash, "blast_protection")
+    cat.m_projectile_protection = find_mod_or_none(cat.mod_by_hash, "projectile_protection")
+    cat.m_smite = find_mod_or_none(cat.mod_by_hash, "smite")
+    cat.m_bane = find_mod_or_none(cat.mod_by_hash, "bane_of_sssss")
+    cat.m_killager = find_mod_or_none(cat.mod_by_hash, "killager")
+    cat.m_jagged = find_mod_or_none(cat.mod_by_hash, "jagged")
+    cat.m_stonebound = find_mod_or_none(cat.mod_by_hash, "stonebound")
+    cat.m_cultivated = find_mod_or_none(cat.mod_by_hash, "cultivated")
+    cat.m_overgrowth = find_mod_or_none(cat.mod_by_hash, "overgrowth")
+    cat.m_overcast = find_mod_or_none(cat.mod_by_hash, "overcast")
+    cat.m_overforced = find_mod_or_none(cat.mod_by_hash, "overforced")
+    cat.m_flinging = find_mod_or_none(cat.mod_by_hash, "flinging")
+    cat.m_springing = find_mod_or_none(cat.mod_by_hash, "springing")
+    cat.m_bonking = find_mod_or_none(cat.mod_by_hash, "bonking")
+    cat.m_warping = find_mod_or_none(cat.mod_by_hash, "warping")
+    cat.m_padded = find_mod_or_none(cat.mod_by_hash, "padded")
+    cat.m_shiny = find_mod_or_none(cat.mod_by_hash, "shiny")
+    cat.m_swiftstrike = find_mod_or_none(cat.mod_by_hash, "swiftstrike")
+
+    // 2. Materials
+    let mtc: Vec<str> = Vec.new<str>()
+    raw_material_chunks(mut mtc)
+    let mtl: Vec<str> = parse_lines_of(mtc)
+    i = 0u64
+    while i < mtl.len() {
+        let p: Vec<str> = mtl[i].split("|")
+        if p.len() >= 17u64 {
+            let id: str = p[0u64].clone()
+            let h: u64 = std.hash.xxh64(id, 0u64)
+            let hd: Vec<str> = p[5u64].split(",")
+            let hn: Vec<str> = p[6u64].split(",")
+            let lm: Vec<str> = p[7u64].split(",")
+            let gr: Vec<str> = p[8u64].split(",")
+            let ps_v: Vec<str> = p[13u64].split(",")
+            let ps: PlatingStats = if ps_v.len() >= 3u64 {
+                PlatingStats { dur: parse_i32_or(ps_v[0u64], 0i32), armor_x100: 0i32, tough_x100: parse_i32_or(ps_v[1u64], 0i32), kb_x100: parse_i32_or(ps_v[2u64], 0i32) }
+            } else { empty_plating() }
+            let (tr, trc) = parse_traits4(p[14u64], cat.mod_by_hash)
+            let (atr, atrc) = parse_traits4(p[15u64], cat.mod_by_hash)
+            let idx: u16 = cat.materials.len().to_u16()
+            cat.materials.push(MaterialSpec {
+                id, id_hash: h,
+                tier: parse_u32_or(p[1u64], 1u32).to_u8(),
+                color_rgb: parse_hex_u32(p[2u64], 0x8C9BA5u32),
+                flags: parse_u32_or(p[3u64], 0u32),
+                stat_mask: parse_u32_or(p[4u64], 0u32),
+                hd_dur: if hd.len() >= 1u64 { parse_i32_or(hd[0u64], 0i32) } else { 0i32 },
+                hd_spd: if hd.len() >= 2u64 { parse_i32_or(hd[1u64], 0i32) } else { 0i32 },
+                hd_atk: if hd.len() >= 3u64 { parse_i32_or(hd[2u64], 0i32) } else { 0i32 },
+                hd_tier: if hd.len() >= 4u64 { parse_u32_or(hd[3u64], 0u32).to_u8() } else { 0u8 },
+                hn_dur: if hn.len() >= 1u64 { parse_i32_or(hn[0u64], 0i32) } else { 0i32 },
+                hn_spd: if hn.len() >= 2u64 { parse_i32_or(hn[1u64], 0i32) } else { 0i32 },
+                hn_atk: if hn.len() >= 3u64 { parse_i32_or(hn[2u64], 0i32) } else { 0i32 },
+                hn_aspd: if hn.len() >= 4u64 { parse_i32_or(hn[3u64], 0i32) } else { 0i32 },
+                lm_dur: if lm.len() >= 1u64 { parse_i32_or(lm[0u64], 0i32) } else { 0i32 },
+                lm_draw: if lm.len() >= 2u64 { parse_i32_or(lm[1u64], 0i32) } else { 0i32 },
+                lm_vel: if lm.len() >= 3u64 { parse_i32_or(lm[2u64], 0i32) } else { 0i32 },
+                lm_acc: if lm.len() >= 4u64 { parse_i32_or(lm[3u64], 0i32) } else { 0i32 },
+                gr_dur: if gr.len() >= 1u64 { parse_i32_or(gr[0u64], 0i32) } else { 0i32 },
+                gr_acc: if gr.len() >= 2u64 { parse_i32_or(gr[1u64], 0i32) } else { 0i32 },
+                gr_atk: if gr.len() >= 3u64 { parse_i32_or(gr[2u64], 0i32) } else { 0i32 },
+                plating: [parse_plating4(p[9u64]), parse_plating4(p[10u64]), parse_plating4(p[11u64]), parse_plating4(p[12u64]), ps],
+                traits: tr, trait_count: trc,
+                armor_traits: atr, armor_trait_count: atrc,
+                name: p[16u64].clone(),
+            })
+            cat.mat_by_hash.insert(h, idx)
+        }
+        i += 1u64
+    }
+
+    // 3. Tool parts
+    let pc: Vec<str> = Vec.new<str>()
+    raw_part_chunks(mut pc)
+    let pl: Vec<str> = parse_lines_of(pc)
+    i = 0u64
+    while i < pl.len() {
+        let p: Vec<str> = pl[i].split("|")
+        if p.len() >= 4u64 {
+            let id: str = p[0u64].clone()
+            let ih: u64 = tc_hash(id)
+            let idx: u16 = cat.parts.len().to_u16()
+            cat.parts.push(PartSpec {
+                id, item_hash: ih,
+                stat_bit: parse_u32_or(p[1u64], 1u32),
+                cost: parse_i32_or(p[2u64], 1i32),
+                name: p[3u64].clone(),
+            })
+            cat.part_by_hash.insert(ih, idx)
+        }
+        i += 1u64
+    }
+
+    // 4. Tools
+    let tc: Vec<str> = Vec.new<str>()
+    raw_tool_chunks(mut tc)
+    let tl: Vec<str> = parse_lines_of(tc)
+    i = 0u64
+    while i < tl.len() {
+        let p: Vec<str> = tl[i].split("|")
+        if p.len() >= 12u64 {
+            let id: str = p[0u64].clone()
+            let ih: u64 = tc_hash(id)
+            let parts: [u16; 5] = [IDX_NONE_U16; 5]
+            let pcnt: u64 = 0u64
+            if !p[1u64].is_empty() {
+                let ps: Vec<str> = p[1u64].split(",")
+                let k: u64 = 0u64
+                while k < ps.len() && pcnt < 5u64 {
+                    if cat.part_by_hash.lookup(tc_hash(ps[k])) is .Some(pi) {
+                        parts[pcnt] = pi
+                        pcnt += 1u64
+                    }
+                    k += 1u64
+                }
+            }
+            let bs: Vec<str> = p[3u64].split(",")
+            let ms: Vec<str> = p[4u64].split(",")
+            let sl: Vec<str> = p[5u64].split(",")
+            let (tr, trc) = parse_traits4(p[6u64], cat.mod_by_hash)
+            let dm: [u16; 5] = [IDX_NONE_U16; 5]
+            if !p[10u64].is_empty() {
+                let ds: Vec<str> = p[10u64].split(",")
+                let k: u64 = 0u64
+                while k < ds.len() && k < 5u64 {
+                    dm[k] = cat.mat_by_hash.lookup(std.hash.xxh64(ds[k], 0u64)) ?? IDX_NONE_U16
+                    k += 1u64
+                }
+            }
+            let aslot: u8 = if id.ends_with("_helmet") { 1u8 }
+                else if id.ends_with("_chestplate") || id == "slime_wings" { 2u8 }
+                else if id.ends_with("_leggings") { 3u8 }
+                else if id.ends_with("_boots") { 4u8 }
+                else { 0u8 }
+            let idx: u16 = cat.tools.len().to_u16()
+            cat.tools.push(ToolSpec {
+                id, item_hash: ih, parts, part_count: pcnt.to_u8(),
+                primary_part: parse_u32_or(p[2u64], 0u32).to_u8(),
+                base_dur: if bs.len() > 0u64 { parse_i32_or(bs[0u64], 0i32) } else { 0i32 },
+                base_atk: if bs.len() > 1u64 { parse_i32_or(bs[1u64], 0i32) } else { 0i32 },
+                base_aspd: if bs.len() > 2u64 { parse_i32_or(bs[2u64], 100i32) } else { 100i32 },
+                base_mspd: if bs.len() > 3u64 { parse_i32_or(bs[3u64], 0i32) } else { 0i32 },
+                base_arm: if bs.len() > 4u64 { parse_i32_or(bs[4u64], 0i32) } else { 0i32 },
+                base_tgh: if bs.len() > 5u64 { parse_i32_or(bs[5u64], 0i32) } else { 0i32 },
+                base_kb: if bs.len() > 6u64 { parse_i32_or(bs[6u64], 0i32) } else { 0i32 },
+                base_draw: if bs.len() > 7u64 { parse_i32_or(bs[7u64], 100i32) } else { 100i32 },
+                base_vel: if bs.len() > 8u64 { parse_i32_or(bs[8u64], 100i32) } else { 100i32 },
+                base_acc: if bs.len() > 9u64 { parse_i32_or(bs[9u64], 75i32) } else { 75i32 },
+                base_blk: if bs.len() > 10u64 { parse_i32_or(bs[10u64], 0i32) } else { 0i32 },
+                mul_dur: if ms.len() > 0u64 { parse_i32_or(ms[0u64], 100i32) } else { 100i32 },
+                mul_atk: if ms.len() > 1u64 { parse_i32_or(ms[1u64], 100i32) } else { 100i32 },
+                mul_aspd: if ms.len() > 2u64 { parse_i32_or(ms[2u64], 100i32) } else { 100i32 },
+                mul_mspd: if ms.len() > 3u64 { parse_i32_or(ms[3u64], 100i32) } else { 100i32 },
+                slot_upg: if sl.len() > 0u64 { parse_i32_or(sl[0u64], 0i32).to_i16() } else { 0i16 },
+                slot_abl: if sl.len() > 1u64 { parse_i32_or(sl[1u64], 0i32).to_i16() } else { 0i16 },
+                slot_def: if sl.len() > 2u64 { parse_i32_or(sl[2u64], 0i32).to_i16() } else { 0i16 },
+                slot_soul: if sl.len() > 3u64 { parse_i32_or(sl[3u64], 0i32).to_i16() } else { 0i16 },
+                traits: tr, trait_count: trc,
+                eff_mask: parse_u32_or(p[7u64], 0u32).to_u8(),
+                aoe_kind: parse_u32_or(p[8u64], 0u32).to_u8(),
+                flags: parse_u32_or(p[9u64], 0u32),
+                def_mats: dm,
+                armor_slot: aslot,
+                name: p[11u64].clone(),
+            })
+            cat.tool_by_hash.insert(ih, idx)
+        }
+        i += 1u64
+    }
+
+    // 5. Station layouts
+    let lc: Vec<str> = Vec.new<str>()
+    raw_layout_chunks(mut lc)
+    let ll: Vec<str> = parse_lines_of(lc)
+    i = 0u64
+    while i < ll.len() {
+        let p: Vec<str> = ll[i].split("|")
+        if p.len() >= 5u64 {
+            let id: str = p[0u64].clone()
+            let icon_h: u64 = tc_hash(p[2u64])
+            let tidx: u16 = cat.tool_by_hash.lookup(icon_h) ?? IDX_NONE_U16
+            let slots: [LayoutSlot; 5] = [LayoutSlot { x: 0i16, y: 0i16, icon_hash: 0u64 }; 5]
+            let sc: u64 = 0u64
+            if !p[3u64].is_empty() {
+                let ss: Vec<str> = p[3u64].split(",")
+                let k: u64 = 0u64
+                while k < ss.len() && sc < 5u64 {
+                    let kv: Vec<str> = ss[k].split(":")
+                    if kv.len() >= 2u64 {
+                        let ih: u64 = if kv.len() >= 3u64 && !kv[2u64].is_empty() { tc_hash(kv[2u64]) } else { 0u64 }
+                        slots[sc] = LayoutSlot {
+                            x: parse_i32_or(kv[0u64], 33i32).to_i16(),
+                            y: parse_i32_or(kv[1u64], 42i32).to_i16(),
+                            icon_hash: ih,
+                        }
+                        sc += 1u64
+                    }
+                    k += 1u64
+                }
+            }
+            cat.layouts.push(StationLayout {
+                id, sort_idx: parse_i32_or(p[1u64], 0i32),
+                icon_hash: icon_h, tool_idx: tidx,
+                slots, slot_count: sc.to_u8(),
+                name: p[4u64].clone(),
+            })
+        }
+        i += 1u64
+    }
+    // Insertion sort layouts by sort_idx
+    let a: u64 = 1u64
+    while a < cat.layouts.len() {
+        let b: u64 = a
+        while b > 0u64 && cat.layouts[b].sort_idx < cat.layouts[b - 1u64].sort_idx {
+            let tmp_id: str = cat.layouts[b].id.clone()
+            let tmp_si: i32 = cat.layouts[b].sort_idx
+            let tmp_ih: u64 = cat.layouts[b].icon_hash
+            let tmp_ti: u16 = cat.layouts[b].tool_idx
+            let tmp_sl: [LayoutSlot; 5] = cat.layouts[b].slots
+            let tmp_sc: u8 = cat.layouts[b].slot_count
+            let tmp_nm: str = cat.layouts[b].name.clone()
+            cat.layouts[b] = StationLayout {
+                id: cat.layouts[b - 1u64].id.clone(), sort_idx: cat.layouts[b - 1u64].sort_idx,
+                icon_hash: cat.layouts[b - 1u64].icon_hash, tool_idx: cat.layouts[b - 1u64].tool_idx,
+                slots: cat.layouts[b - 1u64].slots, slot_count: cat.layouts[b - 1u64].slot_count,
+                name: cat.layouts[b - 1u64].name.clone(),
+            }
+            cat.layouts[b - 1u64] = StationLayout {
+                id: tmp_id, sort_idx: tmp_si, icon_hash: tmp_ih, tool_idx: tmp_ti,
+                slots: tmp_sl, slot_count: tmp_sc, name: tmp_nm,
+            }
+            b -= 1u64
+        }
+        a += 1u64
+    }
+}
+
+priv fn load_recipes_smeltery(mut cat: TcCatalog) {
+    let c: Vec<str> = Vec.new<str>()
+    raw_melting_chunks(mut c)
+    let ls: Vec<str> = parse_lines_of(c)
+    let i: u64 = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 10u64 {
+            let ih: u64 = full_hash(p[0u64])
+            let idx: u32 = cat.melting.len().to_u32()
+            cat.melting.push(MeltingRecipe {
+                item_hash: ih,
+                fluid_hash: full_hash(p[1u64]),
+                amount: parse_i32_or(p[2u64], 90i32).to_i64(),
+                temp_c: parse_i32_or(p[3u64], 500i32),
+                time: parse_i32_or(p[4u64], 40i32),
+                rate: parse_u32_or(p[5u64], 0u32).to_u8(),
+                damageable: parse_u32_or(p[9u64], 0u32) != 0u32,
+                bp_fluid: if p[6u64].is_empty() { 0u64 } else { full_hash(p[6u64]) },
+                bp_amount: parse_i32_or(p[7u64], 0i32).to_i64(),
+                bp_rate: parse_u32_or(p[8u64], 0u32).to_u8(),
+            })
+            if !cat.melting_by_item.contains(ih) {
+                cat.melting_by_item.insert(ih, idx)
+            }
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_mat_melting_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 4u64 {
+            if cat.mat_by_hash.lookup(std.hash.xxh64(p[0u64], 0u64)) is .Some(mi) {
+                cat.mat_melting.push(MatMeltingRecipe {
+                    mat_idx: mi, fluid_hash: full_hash(p[1u64]),
+                    amount: parse_i32_or(p[2u64], 90i32).to_i64(),
+                    temp_c: parse_i32_or(p[3u64], 800i32),
+                })
+            }
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_alloy_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 4u64 {
+            let ins: [FluidStack; 4] = [FluidStack.empty(); 4]
+            let ic: u64 = 0u64
+            let parts: Vec<str> = p[3u64].split(",")
+            let k: u64 = 0u64
+            while k < parts.len() && ic < 4u64 {
+                let s: str = parts[k].clone()
+                // Format: ns:path:amount (split on last ':')
+                let kv: Vec<str> = s.split(":")
+                if kv.len() == 3u64 {
+                    let fid: str = "${kv[0u64]}:${kv[1u64]}"
+                    let amt: i64 = parse_i32_or(kv[2u64], 0i32).to_i64()
+                    if amt > 0i64 {
+                        ins[ic] = FluidStack.new(full_hash(fid), amt)
+                        ic += 1u64
+                    }
+                }
+                k += 1u64
+            }
+            if ic >= 2u64 {
+                cat.alloys.push(AlloyRecipe {
+                    out_fluid: full_hash(p[0u64]),
+                    out_amount: parse_i32_or(p[1u64], 90i32).to_i64(),
+                    temp_c: parse_i32_or(p[2u64], 1000i32),
+                    inputs: ins, input_count: ic.to_u8(),
+                })
+            }
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_fuel_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 5u64 {
+            let fh: u64 = if p[0u64] == "solid" { 0u64 } else { full_hash(p[0u64]) }
+            cat.fuels.push(FuelRecipe {
+                fluid_hash: fh,
+                amount: parse_i32_or(p[1u64], 50i32).to_i64(),
+                duration: parse_i32_or(p[2u64], 100i32),
+                rate: parse_i32_or(p[3u64], 10i32),
+                temp_c: parse_i32_or(p[4u64], 1000i32),
+            })
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_entity_melting_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 4u64 {
+            cat.entity_melting.push(EntityMeltingRecipe {
+                entity_hash: full_hash(p[0u64]),
+                fluid_hash: full_hash(p[1u64]),
+                amount: parse_i32_or(p[2u64], 25i32).to_i64(),
+                damage: parse_i32_or(p[3u64], 2i32),
+            })
+        }
+        i += 1u64
+    }
+
+    // Casting table & basin
+    c.clear()
+    raw_cast_table_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 8u64 {
+            cat.cast_table.push(CastingRecipe {
+                cast_hash: if p[0u64].is_empty() { 0u64 } else { full_hash(p[0u64]) },
+                consume_cast: parse_u32_or(p[1u64], 0u32) != 0u32,
+                fluid_hash: full_hash(p[2u64]),
+                amount: parse_i32_or(p[3u64], 90i32).to_i64(),
+                result_hash: full_hash(p[4u64]),
+                result_count: parse_i32_or(p[5u64], 1i32),
+                cool_time: parse_i32_or(p[6u64], 40i32),
+                switch_slots: parse_u32_or(p[7u64], 0u32) != 0u32,
+            })
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_cast_basin_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 8u64 {
+            cat.cast_basin.push(CastingRecipe {
+                cast_hash: if p[0u64].is_empty() { 0u64 } else { full_hash(p[0u64]) },
+                consume_cast: parse_u32_or(p[1u64], 0u32) != 0u32,
+                fluid_hash: full_hash(p[2u64]),
+                amount: parse_i32_or(p[3u64], 810i32).to_i64(),
+                result_hash: full_hash(p[4u64]),
+                result_count: parse_i32_or(p[5u64], 1i32),
+                cool_time: parse_i32_or(p[6u64], 80i32),
+                switch_slots: parse_u32_or(p[7u64], 0u32) != 0u32,
+            })
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_mat_cast_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 5u64 {
+            cat.mat_cast.push(MatCastRecipe {
+                is_basin: parse_u32_or(p[0u64], 0u32) != 0u32,
+                cast_hash: if p[1u64].is_empty() { 0u64 } else { full_hash(p[1u64]) },
+                consume_cast: parse_u32_or(p[2u64], 0u32) != 0u32,
+                item_cost: parse_i32_or(p[3u64], 1i32),
+                result_hash: full_hash(p[4u64]),
+            })
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_comp_cast_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 3u64 {
+            cat.comp_cast.push(CompCastRecipe {
+                is_basin: parse_u32_or(p[0u64], 0u32) != 0u32,
+                part_hash: full_hash(p[1u64]),
+                item_cost: parse_i32_or(p[2u64], 1i32),
+            })
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_tool_cast_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 5u64 {
+            cat.tool_cast.push(ToolCastRecipe {
+                is_basin: parse_u32_or(p[0u64], 0u32) != 0u32,
+                cast_hash: if p[1u64].is_empty() { 0u64 } else { full_hash(p[1u64]) },
+                consume_cast: parse_u32_or(p[2u64], 0u32) != 0u32,
+                item_cost: parse_i32_or(p[3u64], 1i32),
+                result_hash: full_hash(p[4u64]),
+            })
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_molding_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 4u64 {
+            let sk: u8 = if p[0u64] == "tconstruct:blank_sand_cast" { 0u8 }
+                else if p[0u64] == "tconstruct:blank_red_sand_cast" { 1u8 }
+                else { 2u8 }
+            cat.molding.push(MoldingRecipe {
+                sand_kind: sk,
+                mat_hash: full_hash(p[0u64]),
+                pattern_hash: if p[1u64].is_empty() { 0u64 } else { full_hash(p[1u64]) },
+                result_hash: full_hash(p[2u64]),
+                consume_pattern: parse_u32_or(p[3u64], 0u32) != 0u32,
+            })
+        }
+        i += 1u64
+    }
+}
+
+priv fn load_recipes_tools_books(mut cat: TcCatalog) {
+    let c: Vec<str> = Vec.new<str>()
+    raw_mat_item_chunks(mut c)
+    let ls: Vec<str> = parse_lines_of(c)
+    let i: u64 = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 6u64 {
+            if cat.mat_by_hash.lookup(std.hash.xxh64(p[1u64], 0u64)) is .Some(mi) {
+                let ih: u64 = full_hash(p[0u64])
+                let idx: u32 = cat.mat_items.len().to_u32()
+                cat.mat_items.push(MatItemRecipe {
+                    item_hash: ih, mat_idx: mi,
+                    value: parse_i32_or(p[2u64], 1i32),
+                    needed: std.num.max(1i32, parse_i32_or(p[3u64], 1i32)),
+                    leftover_hash: if p[4u64].is_empty() { 0u64 } else { full_hash(p[4u64]) },
+                    leftover_count: parse_i32_or(p[5u64], 0i32),
+                })
+                if !cat.mat_item_by_hash.contains(ih) {
+                    cat.mat_item_by_hash.insert(ih, idx)
+                }
+            }
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_mat_fluid_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 5u64 {
+            if cat.mat_by_hash.lookup(std.hash.xxh64(p[4u64], 0u64)) is .Some(om) {
+                let im: u16 = if p[3u64].is_empty() { IDX_NONE_U16 } else { cat.mat_by_hash.lookup(std.hash.xxh64(p[3u64], 0u64)) ?? IDX_NONE_U16 }
+                if p[3u64].is_empty() || im != IDX_NONE_U16 {
+                    cat.mat_fluids.push(MatFluidRecipe {
+                        fluid_hash: full_hash(p[0u64]),
+                        amount: parse_i32_or(p[1u64], 90i32).to_i64(),
+                        temp_c: parse_i32_or(p[2u64], 500i32),
+                        input_mat: im,
+                        output_mat: om,
+                    })
+                }
+            }
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_part_builder_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 4u64 {
+            let rh: u64 = full_hash(p[2u64])
+            let pi: u16 = cat.part_by_hash.lookup(rh) ?? IDX_NONE_U16
+            if pi != IDX_NONE_U16 {
+                cat.part_builder.push(PartBuildRecipe {
+                    pattern: p[0u64].clone(),
+                    cost: std.num.max(1i32, parse_i32_or(p[1u64], 1i32)),
+                    result_hash: rh,
+                    result_count: std.num.max(1i32, parse_i32_or(p[3u64], 1i32)),
+                    part_idx: pi,
+                })
+            }
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_item_part_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 5u64 {
+            cat.item_part_builder.push(ItemPartRecipe {
+                pattern: p[0u64].clone(),
+                ing_hash: full_hash(p[1u64]),
+                cost: std.num.max(1i32, parse_i32_or(p[2u64], 1i32)),
+                result_hash: full_hash(p[3u64]),
+                result_count: std.num.max(1i32, parse_i32_or(p[4u64], 1i32)),
+            })
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_mod_recipe_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 7u64 {
+            if cat.mod_by_hash.lookup(std.hash.xxh64(p[0u64], 0u64)) is .Some(mi) {
+                let ins: [ModIng; 5] = [ModIng { alts: [0u64; 3], count: 0i32 }; 5]
+                let ic: u64 = 0u64
+                let ps: Vec<str> = p[6u64].split(",")
+                let k: u64 = 0u64
+                while k < ps.len() && ic < 5u64 {
+                    // Format: a/b/c:count (find last ':')
+                    let s: str = ps[k].clone()
+                    let last_col: u64 = 0u64
+                    let j: u64 = 0u64
+                    while j < s.len() {
+                        if s.byte(j) == 58u8 { last_col = j }
+                        j += 1u64
+                    }
+                    if last_col > 0u64 && last_col + 1u64 < s.len() {
+                        let lhs: str = s[0u64..last_col].clone()
+                        let rhs: str = s[(last_col + 1u64)..s.len()].clone()
+                        let alts_s: Vec<str> = lhs.split("/")
+                        let alts: [u64; 3] = [0u64; 3]
+                        let ai: u64 = 0u64
+                        while ai < alts_s.len() && ai < 3u64 {
+                            alts[ai] = full_hash(alts_s[ai])
+                            ai += 1u64
+                        }
+                        ins[ic] = ModIng { alts, count: std.num.max(1i32, parse_i32_or(rhs, 1i32)) }
+                        ic += 1u64
+                    }
+                    k += 1u64
+                }
+                if ic > 0u64 {
+                    cat.mod_recipes.push(ModifierRecipe {
+                        mod_idx: mi,
+                        slot_kind: parse_u32_or(p[1u64], 0u32).to_u8(),
+                        slot_cost: parse_u32_or(p[2u64], 0u32).to_u8(),
+                        min_lvl: parse_u32_or(p[3u64], 1u32).to_u8(),
+                        max_lvl: parse_u32_or(p[4u64], 5u32).to_u8(),
+                        tool_mask: parse_u32_or(p[5u64], 255u32).to_u8(),
+                        inputs: ins, input_count: ic.to_u8(),
+                    })
+                }
+            }
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_inc_mod_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 9u64 {
+            if cat.mod_by_hash.lookup(std.hash.xxh64(p[0u64], 0u64)) is .Some(mi) {
+                cat.inc_mod_recipes.push(IncModRecipe {
+                    mod_idx: mi,
+                    slot_kind: parse_u32_or(p[1u64], 0u32).to_u8(),
+                    slot_cost: parse_u32_or(p[2u64], 0u32).to_u8(),
+                    min_lvl: parse_u32_or(p[3u64], 1u32).to_u8(),
+                    max_lvl: parse_u32_or(p[4u64], 5u32).to_u8(),
+                    tool_mask: parse_u32_or(p[5u64], 255u32).to_u8(),
+                    ing_hash: full_hash(p[6u64]),
+                    amt_per: std.num.max(1u32, parse_u32_or(p[7u64], 1u32)).to_u16(),
+                    needed_per_lvl: std.num.max(1u32, parse_u32_or(p[8u64], 1u32)).to_u16(),
+                })
+            }
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_overslime_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 2u64 {
+            cat.overslime.push(OverslimeRecipe {
+                item_hash: full_hash(p[0u64]),
+                restore: std.num.max(1i32, parse_i32_or(p[1u64], 10i32)),
+            })
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_salvage_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 3u64 {
+            if cat.mod_by_hash.lookup(std.hash.xxh64(p[0u64], 0u64)) is .Some(mi) {
+                cat.salvage.push(SalvageRecipe {
+                    mod_idx: mi,
+                    slot_kind: parse_u32_or(p[1u64], 0u32).to_u8(),
+                    slot_cost: parse_u32_or(p[2u64], 0u32).to_u8(),
+                })
+            }
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_severing_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 3u64 {
+            cat.severing.push(SeveringRecipe {
+                entity_hash: full_hash(p[0u64]),
+                result_hash: full_hash(p[1u64]),
+                count: std.num.max(1i32, parse_i32_or(p[2u64], 1i32)),
+            })
+        }
+        i += 1u64
+    }
+
+    c.clear()
+    raw_book_chunks(mut c)
+    ls = parse_lines_of(c)
+    i = 0u64
+    while i < ls.len() {
+        let p: Vec<str> = ls[i].split("|")
+        if p.len() >= 4u64 {
+            cat.book_pages.push(BookPage {
+                book_idx: parse_u32_or(p[0u64], 0u32).to_u8(),
+                section: p[1u64].clone(),
+                title: p[2u64].clone(),
+                body: p[3u64].clone(),
+            })
+        }
+        i += 1u64
+    }
+}
+
+/// Builds and indexes the complete `TcCatalog` from embedded upstream data tables.
+pub fn TcCatalog.build() -> TcCatalog {
+    let cat: TcCatalog = TcCatalog {
+        fluids: Vec.new<FluidSpec>(),
+        fluid_by_hash: Map.new<u64, u32>(),
+        fluid_by_bucket: Map.new<u64, u32>(),
+        fluid_by_block: Map.new<u64, u32>(),
+        item_max_stack: Map.new<u64, u16>(),
+        item_id_by_hash: Map.new<u64, str>(),
+        item_name_by_hash: Map.new<u64, str>(),
+        seared_blocks: Set.new<u64>(),
+        scorched_blocks: Set.new<u64>(),
+        cast_items: Set.new<u64>(),
+        sand_casts: Set.new<u64>(),
+        red_sand_casts: Set.new<u64>(),
+        materials: Vec.new<MaterialSpec>(),
+        mat_by_hash: Map.new<u64, u16>(),
+        parts: Vec.new<PartSpec>(),
+        part_by_hash: Map.new<u64, u16>(),
+        tools: Vec.new<ToolSpec>(),
+        tool_by_hash: Map.new<u64, u16>(),
+        layouts: Vec.new<StationLayout>(),
+        modifiers: Vec.new<ModifierSpec>(),
+        mod_by_hash: Map.new<u64, u16>(),
+        stat_boosts: Vec.new<StatBoost>(),
+        melting: Vec.new<MeltingRecipe>(),
+        melting_by_item: Map.new<u64, u32>(),
+        mat_melting: Vec.new<MatMeltingRecipe>(),
+        alloys: Vec.new<AlloyRecipe>(),
+        fuels: Vec.new<FuelRecipe>(),
+        entity_melting: Vec.new<EntityMeltingRecipe>(),
+        cast_table: Vec.new<CastingRecipe>(),
+        cast_basin: Vec.new<CastingRecipe>(),
+        mat_cast: Vec.new<MatCastRecipe>(),
+        comp_cast: Vec.new<CompCastRecipe>(),
+        tool_cast: Vec.new<ToolCastRecipe>(),
+        molding: Vec.new<MoldingRecipe>(),
+        mat_items: Vec.new<MatItemRecipe>(),
+        mat_item_by_hash: Map.new<u64, u32>(),
+        mat_fluids: Vec.new<MatFluidRecipe>(),
+        part_builder: Vec.new<PartBuildRecipe>(),
+        item_part_builder: Vec.new<ItemPartRecipe>(),
+        mod_recipes: Vec.new<ModifierRecipe>(),
+        inc_mod_recipes: Vec.new<IncModRecipe>(),
+        overslime: Vec.new<OverslimeRecipe>(),
+        salvage: Vec.new<SalvageRecipe>(),
+        severing: Vec.new<SeveringRecipe>(),
+        book_pages: Vec.new<BookPage>(),
+        k_tool: component.component_key_hash(KEY_TC_TOOL),
+        k_part: component.component_key_hash(KEY_TC_PART),
+        k_fluid: component.component_key_hash(KEY_TC_FLUID),
+        k_crystal: component.component_key_hash(KEY_TC_CRYSTAL),
+        k_slot: component.component_key_hash(KEY_TC_SLOT),
+        k_materials: component.component_key_hash(marrow.MATERIAL_OVERRIDES_KEY),
+        m_overslime: IDX_NONE_U16, m_reinforced: IDX_NONE_U16, m_unbreakable: IDX_NONE_U16,
+        m_silky: IDX_NONE_U16, m_luck: IDX_NONE_U16, m_autosmelt: IDX_NONE_U16,
+        m_magnetic: IDX_NONE_U16, m_expanded: IDX_NONE_U16, m_fiery: IDX_NONE_U16,
+        m_knockback: IDX_NONE_U16, m_severing: IDX_NONE_U16, m_necrotic: IDX_NONE_U16,
+        m_lacerating: IDX_NONE_U16, m_experienced: IDX_NONE_U16, m_soulbound: IDX_NONE_U16,
+        m_glowing: IDX_NONE_U16, m_netherite: IDX_NONE_U16, m_diamond: IDX_NONE_U16,
+        m_emerald: IDX_NONE_U16, m_haste: IDX_NONE_U16, m_sharpness: IDX_NONE_U16,
+        m_reach: IDX_NONE_U16, m_looting: IDX_NONE_U16, m_firestarter: IDX_NONE_U16,
+        m_tilling: IDX_NONE_U16, m_pathing: IDX_NONE_U16, m_stripping: IDX_NONE_U16,
+        m_bouncy: IDX_NONE_U16, m_double_jump: IDX_NONE_U16, m_thorns: IDX_NONE_U16,
+        m_dyed: IDX_NONE_U16, m_worldbound: IDX_NONE_U16, m_aqua_affinity: IDX_NONE_U16,
+        m_respiration: IDX_NONE_U16, m_depth_strider: IDX_NONE_U16, m_feather_falling: IDX_NONE_U16,
+        m_frost_walker: IDX_NONE_U16, m_protection: IDX_NONE_U16, m_fire_protection: IDX_NONE_U16,
+        m_blast_protection: IDX_NONE_U16, m_projectile_protection: IDX_NONE_U16,
+        m_smite: IDX_NONE_U16, m_bane: IDX_NONE_U16, m_killager: IDX_NONE_U16,
+        m_jagged: IDX_NONE_U16, m_stonebound: IDX_NONE_U16, m_cultivated: IDX_NONE_U16,
+        m_overgrowth: IDX_NONE_U16, m_overcast: IDX_NONE_U16, m_overforced: IDX_NONE_U16,
+        m_flinging: IDX_NONE_U16, m_springing: IDX_NONE_U16, m_bonking: IDX_NONE_U16,
+        m_warping: IDX_NONE_U16, m_padded: IDX_NONE_U16, m_shiny: IDX_NONE_U16,
+        m_swiftstrike: IDX_NONE_U16,
+    }
+    load_catalog_items_fluids(mut cat)
+    load_tinkering(mut cat)
+    load_recipes_smeltery(mut cat)
+    load_recipes_tools_books(mut cat)
+    cat
+}
+
+/// Returns the `max_stack` for `item_hash` (defaults to `64` for unknown vanilla items, `1` for vanilla buckets).
+@budget(max_heap_allocs: 0)
+pub fn TcCatalog.max_stack_of(cat: TcCatalog, item_hash: u64) -> u16 {
+    if cat.item_max_stack.lookup(item_hash) is .Some(ms) { return ms }
+    if item_hash == full_hash("minecraft:lava_bucket") || item_hash == full_hash("minecraft:water_bucket")
+        || item_hash == full_hash("minecraft:milk_bucket") || item_hash == full_hash("minecraft:powder_snow_bucket") {
+        return 1u16
+    }
+    if item_hash == full_hash("minecraft:bucket") || item_hash == full_hash("minecraft:ender_pearl") {
+        return 16u16
+    }
+    64u16
+}
+
+/// Returns the full `"ns:path"` string for a `tconstruct:*` item (empty if vanilla/unknown).
+pub fn TcCatalog.item_id_of(cat: TcCatalog, item_hash: u64) -> str {
+    cat.item_id_by_hash.get_cloned(item_hash) ?? "".clone()
+}
+
+/// Returns the `FuelRecipe` for `fluid_hash`, or `.None`.
+@budget(max_heap_allocs: 0)
+pub fn TcCatalog.find_fuel(cat: TcCatalog, fluid_hash: u64) -> Option<FuelRecipe> {
+    if fluid_hash == 0u64 { return .None }
+    let i: u64 = 0u64
+    while i < cat.fuels.len() {
+        if cat.fuels[i].fluid_hash == fluid_hash { return .Some(cat.fuels[i]) }
+        i += 1u64
+    }
+    .None
+}
+
+/// Returns the `MeltingRecipe` for `item_hash`, or `.None`.
+@budget(max_heap_allocs: 0)
+pub fn TcCatalog.find_melting(cat: TcCatalog, item_hash: u64) -> Option<MeltingRecipe> {
+    if cat.melting_by_item.lookup(item_hash) is .Some(idx) {
+        if idx.to_u64() < cat.melting.len() { return .Some(cat.melting[idx.to_u64()]) }
+    }
+    .None
+}
+
+/// Returns the `MatMeltingRecipe` for `mat_idx`, or `.None`.
+@budget(max_heap_allocs: 0)
+pub fn TcCatalog.find_mat_melting(cat: TcCatalog, mat_idx: u16) -> Option<MatMeltingRecipe> {
+    let i: u64 = 0u64
+    while i < cat.mat_melting.len() {
+        if cat.mat_melting[i].mat_idx == mat_idx { return .Some(cat.mat_melting[i]) }
+        i += 1u64
+    }
+    .None
+}
+
+/// Returns the `MatFluidRecipe` matching `(fluid_hash, input_mat)`.
+@budget(max_heap_allocs: 0)
+pub fn TcCatalog.find_mat_fluid(cat: TcCatalog, fluid_hash: u64, input_mat: u16) -> Option<MatFluidRecipe> {
+    let i: u64 = 0u64
+    while i < cat.mat_fluids.len() {
+        let r: MatFluidRecipe = cat.mat_fluids[i]
+        if r.fluid_hash == fluid_hash && r.input_mat == input_mat { return .Some(r) }
+        i += 1u64
+    }
+    .None
+}
+
+/// Returns the `FluidSpec` average RGB color (or `0xD86820` fallback).
+@budget(max_heap_allocs: 0)
+pub fn TcCatalog.fluid_rgb(cat: TcCatalog, fluid_hash: u64) -> u32 {
+    if cat.fluid_by_hash.lookup(fluid_hash) is .Some(fi) {
+        return cat.fluids[fi.to_u64()].avg_rgb
+    }
+    0xD86820u32
+}
+
+/// Returns the `FluidSpec` display unit kind.
+@budget(max_heap_allocs: 0)
+pub fn TcCatalog.fluid_unit(cat: TcCatalog, fluid_hash: u64) -> u8 {
+    if cat.fluid_by_hash.lookup(fluid_hash) is .Some(fi) {
+        return cat.fluids[fi.to_u64()].unit_kind
+    }
+    UNIT_BUCKET
+}
+
+/// Returns the `FluidSpec` display name.
+pub fn TcCatalog.fluid_name(cat: TcCatalog, fluid_hash: u64) -> str {
+    if cat.fluid_by_hash.lookup(fluid_hash) is .Some(fi) {
+        return cat.fluids[fi.to_u64()].name.clone()
+    }
+    "Fluid".clone()
+}
+
+/// Returns the `FluidSpec` temperature in Celsius.
+@budget(max_heap_allocs: 0)
+pub fn TcCatalog.fluid_temp_c(cat: TcCatalog, fluid_hash: u64) -> i32 {
+    if cat.fluid_by_hash.lookup(fluid_hash) is .Some(fi) {
+        return cat.fluids[fi.to_u64()].temp_k - 273i32
+    }
+    20i32
+}
+
+/// Returns the `SalvageRecipe` for `mod_idx`, or `.None`.
+@budget(max_heap_allocs: 0)
+pub fn TcCatalog.find_salvage(cat: TcCatalog, mod_idx: u16) -> Option<SalvageRecipe> {
+    let i: u64 = 0u64
+    while i < cat.salvage.len() {
+        if cat.salvage[i].mod_idx == mod_idx { return .Some(cat.salvage[i]) }
+        i += 1u64
+    }
+    .None
+}
+
+/// Returns the `EntityMeltingRecipe` for `entity_hash`, or `.None`.
+@budget(max_heap_allocs: 0)
+pub fn TcCatalog.find_entity_melting(cat: TcCatalog, entity_hash: u64) -> Option<EntityMeltingRecipe> {
+    let i: u64 = 0u64
+    while i < cat.entity_melting.len() {
+        if cat.entity_melting[i].entity_hash == entity_hash { return .Some(cat.entity_melting[i]) }
+        i += 1u64
+    }
+    .None
+}
+
+/// Returns the `SeveringRecipe` for `entity_hash`, or `.None`.
+@budget(max_heap_allocs: 0)
+pub fn TcCatalog.find_severing(cat: TcCatalog, entity_hash: u64) -> Option<SeveringRecipe> {
+    let i: u64 = 0u64
+    while i < cat.severing.len() {
+        if cat.severing[i].entity_hash == entity_hash { return .Some(cat.severing[i]) }
+        i += 1u64
+    }
+    .None
+}

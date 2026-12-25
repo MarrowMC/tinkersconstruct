@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "tconstruct:amethyst_bronze_ingot"
+  ],
+  "result": {
+    "id": "tconstruct:amethyst_bronze_nugget",
+    "count": 9
+  },
+  "group": "tconstruct:amethyst_bronze_nugget"
+}

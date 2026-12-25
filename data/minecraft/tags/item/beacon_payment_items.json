@@ -1,0 +1,14 @@
+{
+  "replace": false,
+  "values": [
+    "#c:ingots/cinderslime",
+    "#c:ingots/cobalt",
+    "#c:ingots/hepatizon",
+    "#c:ingots/knightmetal",
+    "#c:ingots/knightslime",
+    "#c:ingots/manyullyn",
+    "#c:ingots/queens_slime",
+    "#c:ingots/slimesteel",
+    "#c:ingots/steel"
+  ]
+}

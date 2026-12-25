@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "bb",
+    "bb"
+  ],
+  "key": {
+    "b": "tconstruct:scorched_stone"
+  },
+  "result": {
+    "id": "tconstruct:polished_scorched_stone",
+    "count": 4
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "model": {
+    "type": "marrow:retextured",
+    "model": "tconstruct:block/table/tinkers_anvil",
+    "tint_slots": {
+      "top": 0
+    },
+    "allow_translucent": false
+  }
+}

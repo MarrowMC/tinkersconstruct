@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "#B#",
+    "BBB",
+    "#B#"
+  ],
+  "key": {
+    "#": "tconstruct:scorched_brick",
+    "B": "#c:gems/quartz"
+  },
+  "result": {
+    "id": "tconstruct:scorched_fuel_gauge"
+  }
+}

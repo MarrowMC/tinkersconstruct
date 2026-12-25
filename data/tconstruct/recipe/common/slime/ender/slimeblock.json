@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "###",
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "#tconstruct:slimeball/ender"
+  },
+  "result": {
+    "id": "tconstruct:ender_slime"
+  },
+  "group": "slime_blocks"
+}

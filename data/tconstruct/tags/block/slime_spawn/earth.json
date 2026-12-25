@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:slimy_grass/earth",
+    "tconstruct:budding_earth_slime_crystal",
+    "tconstruct:earth_slime_crystal_block"
+  ]
+}

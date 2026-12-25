@@ -1,0 +1,127 @@
+{
+  "display": {
+    "icon": {
+      "id": "tconstruct:vein_hammer"
+    },
+    "title": {
+      "translate": "advancements.tconstruct.smeltery.tool_forge.title"
+    },
+    "description": {
+      "translate": "advancements.tconstruct.smeltery.tool_forge.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "broad_axe": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:broad_axe"
+          }
+        ]
+      }
+    },
+    "cleaver": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:cleaver"
+          }
+        ]
+      }
+    },
+    "excavator": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:excavator"
+          }
+        ]
+      }
+    },
+    "javelin": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:javelin"
+          }
+        ]
+      }
+    },
+    "longbow": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:longbow"
+          }
+        ]
+      }
+    },
+    "scythe": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:scythe"
+          }
+        ]
+      }
+    },
+    "sledge_hammer": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:sledge_hammer"
+          }
+        ]
+      }
+    },
+    "vein_hammer": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:vein_hammer"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "sledge_hammer"
+    ],
+    [
+      "vein_hammer"
+    ],
+    [
+      "excavator"
+    ],
+    [
+      "broad_axe"
+    ],
+    [
+      "scythe"
+    ],
+    [
+      "cleaver"
+    ],
+    [
+      "longbow"
+    ],
+    [
+      "javelin"
+    ]
+  ],
+  "sends_telemetry_event": false,
+  "parent": "tconstruct:smeltery/tinkers_anvil"
+}

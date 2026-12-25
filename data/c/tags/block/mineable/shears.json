@@ -1,0 +1,24 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:cave_vines",
+    "#minecraft:coral_plants",
+    "#minecraft:flowers",
+    "#minecraft:leaves",
+    "#minecraft:saplings",
+    "#minecraft:wool",
+    "minecraft:azalea",
+    "minecraft:cobweb",
+    "minecraft:dried_kelp_block",
+    "minecraft:glow_lichen",
+    "minecraft:hanging_roots",
+    "minecraft:lily_pad",
+    "minecraft:redstone_wire",
+    "minecraft:tripwire",
+    "minecraft:twisting_vines",
+    "minecraft:twisting_vines_plant",
+    "minecraft:vine",
+    "minecraft:weeping_vines",
+    "minecraft:weeping_vines_plant"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "MMM",
+    "SES",
+    "WWW"
+  ],
+  "key": {
+    "E": "minecraft:egg",
+    "M": "tconstruct:honey_bucket",
+    "S": "#c:dusts/glowstone",
+    "W": "tconstruct:blood_slime_tall_grass"
+  },
+  "result": {
+    "id": "tconstruct:blood_cake"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "~~ ",
+    "~O ",
+    "  ~"
+  ],
+  "key": {
+    "O": "#c:slime_balls",
+    "~": "minecraft:string"
+  },
+  "result": {
+    "id": "minecraft:lead",
+    "count": 2
+  }
+}

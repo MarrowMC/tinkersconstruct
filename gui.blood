@@ -1,0 +1,1218 @@
+namespace tinkersconstruct
+
+// Authentic Minecraft-native `marrow.Ui` screens for Tinkers' Construct:
+// - Strict integer pixel grid (`kit_vanilla.snap_px`, `0px` radius, `GL_NEAREST`)
+// - Classic `#C6C6C6` light-stone `theme.SPR_PANEL_LIGHT` 9-slice bevels, recessed wells,
+//   chunky `SPR_BTN_*` buttons, fused `SPR_TAB_TOP_ON/OFF` connected-station tabs,
+//   `SPR_TOOLTIP` in `UiLayer.Tooltip` (using `Ui.item_tooltip_lines`!), and JEI exclusions.
+// - Screens:
+//   1. Crafting Station (3x3 + result + adjacent chest side panel + connected tabs)
+//   2. Part Builder (pattern + material + leftover + 24-pattern grid + material stats + result)
+//   3. Tinker Station / Tinkers' Anvil / Scorched Anvil (23-layout selector + positioned slots +
+//      rename box + result + right-hand colored stats/traits panel)
+//   4. Modifier Worktable (tool + 2 inputs + Extract/Remove/Toggle/Sort + modifier list well)
+//   5. Tinkers' / Part / Cast Chest (scrollable 8x4 grid + pixel scrollbar)
+//   6. Smeltery / Foundry (scrollable melting grid + vertical heat bars + stacked multi-fluid tank
+//      with click-to-move-to-bottom & Blocks/Ingots/Nuggets/mB tooltip + fuel gauge!)
+//   7. Seared Melter (3 melting slots + heat bars + tank + fuel gauge)
+//   8. Seared Heater (1 solid fuel slot + flame bar)
+//   9. Scorched Alloyer (up to 4 adjacent input tanks + output alloy tank + fuel gauge)
+//  10. Seared/Scorched Duct (1 fluid-filter slot)
+//  11. Tinkers' Guidebook Reader (all 6 books, 2-page parchment spread + live Materials/Alloys/Modifiers!)
+//  12. Config Screen (`OPEN_CONFIG` / `/tconstruct config`)
+
+/// Screen ID for all server-backed block-entity screens.
+pub const TC_SCREEN_NODE: u16 = 0x5401u16
+/// Screen ID for local 6-book guidebook reader.
+pub const TC_SCREEN_BOOK: u16 = 0x5402u16
+/// Screen ID for local config screen (`OPEN_CONFIG`).
+pub const TC_SCREEN_CONFIG: u16 = 0x5403u16
+
+/// Active session-only screen kind (never persisted to disk!).
+@derive(Copy, Eq)
+pub enum TcScreenKind {
+    /// No screen open.
+    None
+    /// Block-entity container screen (dispatched by `node.kind`).
+    Node
+    /// Guidebook reader (`book_idx` `0..=5`).
+    Book
+    /// Config screen (`OPEN_CONFIG`).
+    Config
+}
+
+/// Session-only GUI state (cleared on `on_world_load` and `on_shutdown` - zero ghost screens!).
+pub struct TcScreen {
+    /// Active screen kind.
+    pub kind: TcScreenKind
+    /// Monotonic non-zero session token validated on every `NetC2s` packet.
+    pub session_id: u32
+    /// Owning player entity ID.
+    pub player_id: u32
+    /// Backing block coordinate (for `.Node`).
+    pub pos: BlockCoord
+    /// Server-authoritative carried cursor stack (refunded on close/break/shutdown).
+    pub carried: TcStack
+    /// True once `Ui.gui_screen_open()` has been observed.
+    pub saw_open: bool
+    /// True when close was requested and awaits server refund.
+    pub close_req: bool
+    /// True while a text box holds keyboard focus (two-step Escape!).
+    pub text_focused: bool
+    /// Tinker Station / Anvil rename draft.
+    pub rename_text: str
+    /// Scroll row (Smeltery slots, Chests, Part Builder patterns, Config).
+    pub scroll: u32
+    /// Selected modifier row in Modifier Worktable.
+    pub wt_mod_slot: u8
+    /// Active guidebook index (`0..=5`).
+    pub book_idx: u8
+    /// Active guidebook tab (`0=Guide, 1=Materials, 2=Alloys, 3=Modifiers`).
+    pub book_tab: u8
+    /// Active guidebook spread index (2 pages per spread).
+    pub book_page: u32
+    /// Editable draft config.
+    pub cfg_draft: TcConfig
+    /// True when Save was clicked on Config screen.
+    pub cfg_save_pending: bool
+    /// Cached preview result stack for Crafting Station (populated on server tick/click).
+    pub craft_preview: TcStack
+    /// Cached preview result stack for Tinker Station / Part Builder (with live `meta_id`!).
+    pub station_preview: TcStack
+    /// Cached status/error message for Tinker Station / Anvil.
+    pub station_msg: str
+    /// Cached `ToolStats` for Tinker Station right-hand panel.
+    pub has_preview_stats: bool
+    /// Cached preview tool index.
+    pub preview_tool_idx: u16
+    /// Cached preview `ToolData`.
+    pub preview_td: ToolData
+    /// Cached adjacent chest position for Crafting Station (`has_side_chest`).
+    pub has_side_chest: bool
+    /// Adjacent chest coordinate.
+    pub side_chest_pos: BlockCoord
+    /// Delay ticks before opening local screen (avoids `ChatScreen` close clobber).
+    pub pending_local_open: u8
+    /// Target local screen ID to open when `pending_local_open` hits 0.
+    pub pending_local_id: u16
+}
+
+/// Returns a closed `TcScreen`.
+pub fn TcScreen.closed() -> TcScreen {
+    let z: BlockCoord = BlockCoord.new(0i32, 0i32, 0i32, 0i32)
+    TcScreen {
+        kind: .None, session_id: 0u32, player_id: 0u32, pos: z,
+        carried: TcStack.empty(), saw_open: false, close_req: false, text_focused: false,
+        rename_text: "".clone(), scroll: 0u32, wt_mod_slot: 0u8,
+        book_idx: 0u8, book_tab: 0u8, book_page: 0u32,
+        cfg_draft: TcConfig.defaults(), cfg_save_pending: false,
+        craft_preview: TcStack.empty(), station_preview: TcStack.empty(),
+        station_msg: "".clone(), has_preview_stats: false, preview_tool_idx: IDX_NONE_U16,
+        preview_td: ToolData.from_mats([IDX_NONE_U16; 5], 0u8),
+        has_side_chest: false, side_chest_pos: z,
+        pending_local_open: 0u8, pending_local_id: 0u16,
+    }
+}
+
+/// Maps a `marrow.SlotAction` to `(CLICK_*, arg)`.
+@budget(max_heap_allocs: 0)
+pub fn map_slot_action(act: marrow.SlotAction) -> Option<(u8, u8)> {
+    match act {
+        .None => .None,
+        .PickupAll | .PlaceAll => .Some((CLICK_LEFT, 0u8)),
+        .PickupHalf | .PlaceOne => .Some((CLICK_RIGHT, 0u8)),
+        .QuickMove => .Some((CLICK_SHIFT, 0u8)),
+        .HotbarSwap { bar_slot } => if bar_slot <= 8u8 { .Some((CLICK_HOTBAR, bar_slot)) } else { .None },
+        .Drop { full_stack } => .Some((CLICK_DROP, if full_stack { 1u8 } else { 0u8 })),
+        .PickupAllMatching => .Some((CLICK_GATHER, 0u8)),
+        _ => .None,
+    }
+}
+
+/// Inserts `stack` into a 36-slot player inventory (merging first, then empty). Returns leftover.
+@budget(max_heap_allocs: 0)
+pub fn inv_insert(mut inv: [TcStack; 36], stack: TcStack, mut dirty: u64) -> TcStack {
+    if stack.is_empty() { return TcStack.empty() }
+    let rem: i32 = stack.count
+    let ms: i32 = stack.max_stack.to_i32()
+    // Pass 1: merge
+    let i: u64 = 0u64
+    while i < 36u64 && rem > 0i32 {
+        if inv[i].same_kind(stack) && inv[i].count < ms {
+            let take: i32 = std.num.min(rem, ms - inv[i].count)
+            inv[i] = inv[i].with_count(inv[i].count + take)
+            dirty = dirty | (1u64 << i)
+            rem -= take
+        }
+        i += 1u64
+    }
+    // Pass 2: empty (hotbar 0..8 first, then 9..35)
+    i = 0u64
+    while i < 36u64 && rem > 0i32 {
+        if inv[i].is_empty() {
+            let take: i32 = std.num.min(rem, ms)
+            inv[i] = stack.with_count(take)
+            dirty = dirty | (1u64 << i)
+            rem -= take
+        }
+        i += 1u64
+    }
+    stack.with_count(rem)
+}
+
+/// Applies a standard conservation-preserving LMB/RMB/DROP click between `slot` (limit `lim`) and `carried`.
+@budget(max_heap_allocs: 0)
+pub fn apply_basic_slot_click(
+    mut slot: TcStack,
+    mut carried: TcStack,
+    action: u8,
+    arg: u8,
+    lim: i32,
+    can_place: bool,
+) -> (bool, TcStack) {
+    if action == CLICK_LEFT {
+        if carried.is_empty() {
+            if slot.is_empty() { return (false, TcStack.empty()) }
+            carried = slot
+            slot = TcStack.empty()
+            return (true, TcStack.empty())
+        }
+        if !can_place { return (false, TcStack.empty()) }
+        let cap: i32 = std.num.min(lim, carried.max_stack.to_i32())
+        if slot.is_empty() {
+            let put: i32 = std.num.min(carried.count, cap)
+            slot = carried.with_count(put)
+            carried = carried.with_count(carried.count - put)
+            return (put > 0i32, TcStack.empty())
+        }
+        if slot.same_kind(carried) {
+            if slot.count >= cap { return (false, TcStack.empty()) }
+            let put: i32 = std.num.min(carried.count, cap - slot.count)
+            slot = slot.with_count(slot.count + put)
+            carried = carried.with_count(carried.count - put)
+            return (put > 0i32, TcStack.empty())
+        }
+        if carried.count <= cap {
+            let tmp: TcStack = slot
+            slot = carried
+            carried = tmp
+            return (true, TcStack.empty())
+        }
+        return (false, TcStack.empty())
+    }
+    if action == CLICK_RIGHT {
+        if carried.is_empty() {
+            if slot.is_empty() { return (false, TcStack.empty()) }
+            let take: i32 = (slot.count + 1i32) / 2i32
+            carried = slot.with_count(take)
+            slot = slot.with_count(slot.count - take)
+            return (true, TcStack.empty())
+        }
+        if !can_place { return (false, TcStack.empty()) }
+        let cap: i32 = std.num.min(lim, carried.max_stack.to_i32())
+        if slot.is_empty() && cap >= 1i32 {
+            slot = carried.with_count(1i32)
+            carried = carried.with_count(carried.count - 1i32)
+            return (true, TcStack.empty())
+        }
+        if slot.same_kind(carried) && slot.count < cap {
+            slot = slot.with_count(slot.count + 1i32)
+            carried = carried.with_count(carried.count - 1i32)
+            return (true, TcStack.empty())
+        }
+        if carried.count <= cap && !slot.same_kind(carried) {
+            let tmp: TcStack = slot
+            slot = carried
+            carried = tmp
+            return (true, TcStack.empty())
+        }
+        return (false, TcStack.empty())
+    }
+    if action == CLICK_DROP && !slot.is_empty() {
+        let dc: i32 = if arg != 0u8 { slot.count } else { 1i32 }
+        let drop: TcStack = slot.with_count(dc)
+        slot = slot.with_count(slot.count - dc)
+        return (true, drop)
+    }
+    (false, TcStack.empty())
+}
+
+// ---- Low-level pixel-snapped Minecraft UI helpers ----
+
+priv fn g_fill(r: marrow.Rect, rgba: u32) needs { marrow.Ui } {
+    marrow.Ui.surface(r, marrow.SurfaceStyle {
+        mode: marrow.SURF_SOLID_RECT,
+        rgba0: rgba, rgba1: rgba,
+        radius_px: 0u8, border_half_px: 0u8,
+        uv: (0u16, 0u16, 0u16, 0u16),
+        aux: (0u8, 0u8, 0u8, 0u8),
+        flags: 0u8,
+    })
+}
+
+priv fn g_well(r: marrow.Rect, bg: u32) needs { marrow.Ui } {
+    g_fill(r, bg)
+    g_fill(marrow.rect(r.x, r.y, r.w, 1.0f32), 0x3737_37FFu32)
+    g_fill(marrow.rect(r.x, r.y, 1.0f32, r.h), 0x3737_37FFu32)
+    g_fill(marrow.rect(r.x, r.y + r.h - 1.0f32, r.w, 1.0f32), 0xFFFF_FFFFu32)
+    g_fill(marrow.rect(r.x + r.w - 1.0f32, r.y, 1.0f32, r.h), 0xFFFF_FFFFu32)
+}
+
+priv fn g_panel(r: marrow.Rect, id: str) needs { marrow.Ui } {
+    marrow.Ui.nine_slice(theme.SPR_PANEL_LIGHT, r, 1.0f32, false, 0xFFFF_FFFFu32)
+    marrow.Ui.r#region(id, r, true)
+}
+
+priv fn g_text(id: str, s: str, x: f32, y: f32, rgba: u32, shadow: bool) needs { marrow.Ui } {
+    marrow.Ui.glyph_run(id, s, kit_vanilla.snap_px(x), kit_vanilla.snap_px(y), 0u8, 1.0f32, rgba, if shadow { 1u8 } else { 0u8 })
+}
+
+priv fn g_btn(id: str, label: str, r: marrow.Rect, enabled: bool) -> bool needs { marrow.Ui } {
+    let it: marrow.Interaction = marrow.Ui.sense_ex(id, marrow.UiRole.Button, label, 0.0f32, false, enabled, r)
+    let spr: u32 = if !enabled { theme.SPR_BTN_DISABLED } else if it.hovered || it.held { theme.SPR_BTN_HOVER } else { theme.SPR_BTN_IDLE }
+    marrow.Ui.nine_slice(spr, r, 1.0f32, false, 0xFFFF_FFFFu32)
+    let tw: f32 = marrow.Ui.measure_text(label, 0u8, 1.0f32, 0u8)
+    let tx: f32 = r.x + (r.w - tw) * 0.5f32
+    let ty: f32 = r.y + (r.h - 8.0f32) * 0.5f32
+    let col: u32 = if !enabled { 0xA0A0_A0FFu32 } else if it.hovered { 0xFFFF_A0FFu32 } else { 0xFFFF_FFFFu32 }
+    g_text("${id}.t", label, tx, ty, col, true)
+    enabled && it.clicked
+}
+
+priv fn g_item_view(s: TcStack, cat: TcCatalog, show_count: bool) -> marrow.ItemView {
+    if s.is_empty() { return marrow.item_view_empty() }
+    let id_s: str = cat.item_id_of(s.item_hash)
+    let cnt: u32 = if !show_count { 1u32 } else { std.num.max(1i32, s.count).to_u32() }
+    marrow.ItemView {
+        id: move id_s,
+        nbt_hash: s.meta_id.to_u64(),
+        count: cnt,
+        max_damage: 0u32, damage: 0u32,
+        cooldown01: 0.0f32, glint: false, is_fluid: false,
+        key: if s.meta_id == 0u32 {
+            s.item_hash
+        } else {
+            resource.key_new(.Item, content.canonical_fold_id28(s.item_hash), s.meta_id).bits
+        },
+        count_i64: if show_count { s.count.to_i64() } else { 0i64 },
+    }
+}
+
+priv fn g_icon_view(item_hash: u64, cat: TcCatalog) -> marrow.ItemView {
+    g_item_view(TcStack.new(item_hash, 0u32, 64u16, 1i32), cat, false)
+}
+
+priv fn g_draw_arrow(x: f32, y: f32) needs { marrow.Ui } {
+    marrow.Ui.nine_slice(theme.SPR_ARROW_BG, marrow.rect(x, y, 22.0f32, 15.0f32), 1.0f32, false, 0xFFFF_FFFFu32)
+}
+
+priv fn g_draw_tooltip_box(lines: Vec<(str, u32)>, vw: f32, vh: f32) needs { marrow.Ui, marrow.Input } {
+    if lines.is_empty() { return }
+    let (mx, my) = marrow.Input.mouse_pos()
+    let max_w: f32 = 24.0f32
+    let i: u64 = 0u64
+    while i < lines.len() {
+        let w: f32 = marrow.Ui.measure_text(lines[i].0, 0u8, 1.0f32, 0u8)
+        if w > max_w { max_w = w }
+        i += 1u64
+    }
+    let bw: f32 = kit_vanilla.snap_px(max_w + 10.0f32)
+    let bh: f32 = kit_vanilla.snap_px(lines.len().to_f32() * 10.0f32 + 8.0f32)
+    let bx: f32 = if mx + 12.0f32 + bw > vw - 4.0f32 { std.num.max(4.0f32, mx - 12.0f32 - bw) } else { mx + 12.0f32 }
+    let by: f32 = if my - 12.0f32 + bh > vh - 4.0f32 { std.num.max(4.0f32, vh - bh - 4.0f32) } else { std.num.max(4.0f32, my - 12.0f32) }
+    marrow.Ui.push_layer(marrow.UiLayer.Tooltip)
+    marrow.Ui.nine_slice(theme.SPR_TOOLTIP, marrow.rect(bx, by, bw, bh), 1.0f32, false, 0xFFFF_FFFFu32)
+    i = 0u64
+    while i < lines.len() {
+        g_text("tc.tip.${i}", lines[i].0, bx + 5.0f32, by + 4.0f32 + i.to_f32() * 10.0f32, lines[i].1, true)
+        i += 1u64
+    }
+    marrow.Ui.pop_layer()
+}
+
+priv fn g_draw_item_tooltip(st: TcStack, cat: TcCatalog, cfg: TcConfig, vw: f32, vh: f32) needs { marrow.Ui, marrow.Input, marrow.WorldRead } {
+    if st.is_empty() { return }
+    let lines: Vec<(str, u32)> = Vec.new<(str, u32)>()
+    let buf: [u8; 4096] = [0u8; 4096]
+    let got: i64 = marrow.Ui.item_tooltip_lines(st.item_hash, st.meta_id, mut buf)
+    if got > 4i64 {
+        let used: u64 = std.num.min(got.to_u64(), 4096u64)
+        let src: [u8] = buf[0u64..used]
+        if marrow.decode_tooltip_lines_header(src) is .Some((cnt, _fl)) {
+            let off: u64 = marrow.TOOLTIP_LINES_HDR_BYTES
+            let i: u16 = 0u16
+            while i < cnt {
+                let .Some((sp, noff)) = marrow.decode_tooltip_line_at(src, off) else { break }
+                off = noff
+                if sp.text_off + sp.text_len <= src.len() {
+                    let lo: Option<str> = try { .Some(std.text.from_utf8_slice(src[sp.text_off..(sp.text_off + sp.text_len)])?) } catch { std.Malformed { .. } => .None }
+                    if lo is .Some(ls) {
+                        lines.push((move ls, if sp.rgba == 0u32 { 0xFFFF_FFFFu32 } else { sp.rgba }))
+                    }
+                }
+                i += 1u16
+            }
+        }
+    }
+    if lines.is_empty() {
+        let nm: str = cat.item_name_by_hash.get_cloned(st.item_hash) ?? "Item".clone()
+        lines.push((nm, 0xFFFF_FFFFu32))
+        if cat.tool_by_hash.lookup(st.item_hash) is .Some(ti) {
+            let td: ToolData = read_tool_meta(cat, ti, st.meta_id)
+            let extra: Vec<(str, u32)> = build_tool_tooltip(cat, ti, td, true, cfg.modifier_ids_in_tooltips)
+            let k: u64 = 0u64
+            while k < extra.len() { lines.push((extra[k].0.clone(), extra[k].1)); k += 1u64 }
+        } else if cat.part_by_hash.lookup(st.item_hash) is .Some(pi) {
+            let mi: u16 = read_part_meta(cat, pi, st.meta_id)
+            let extra: Vec<(str, u32)> = build_part_tooltip(cat, pi, mi)
+            let k: u64 = 0u64
+            while k < extra.len() { lines.push((extra[k].0.clone(), extra[k].1)); k += 1u64 }
+        }
+    }
+    g_draw_tooltip_box(lines, vw, vh)
+}
+
+priv fn g_draw_player_inv(
+    gx: f32, gy: f32, inv: [TcStack; 36], cat: TcCatalog, sid: u32,
+    mut out_pkt: Option<TcC2s>, mut hover: TcStack,
+) needs { marrow.Ui } {
+    g_text("tc.inv.lbl", "Inventory", gx + 8.0f32, gy - 11.0f32, 0x4040_40FFu32, false)
+    let r: u64 = 0u64
+    while r < 3u64 {
+        let c: u64 = 0u64
+        while c < 9u64 {
+            let idx: u64 = 9u64 + r * 9u64 + c
+            let sr: marrow.Rect = marrow.rect(gx + 7.0f32 + c.to_f32() * 18.0f32, gy + r.to_f32() * 18.0f32, 18.0f32, 18.0f32)
+            let act: marrow.SlotAction = marrow.Ui.slot_ex("tc.pi.${idx}", g_item_view(inv[idx], cat, true), sr, marrow.SLOT_FLAG_PLAYER_INV)
+            if marrow.Ui.hit_test(sr) && !inv[idx].is_empty() { hover = inv[idx] }
+            if out_pkt.is_none() {
+                if map_slot_action(act) is .Some((ca, cg)) {
+                    out_pkt = .Some(.Click { session_id: sid, zone: ZONE_PLAYER, slot: idx.to_u16(), action: ca, arg: cg })
+                }
+            }
+            c += 1u64
+        }
+        r += 1u64
+    }
+    let h: u64 = 0u64
+    while h < 9u64 {
+        let sr: marrow.Rect = marrow.rect(gx + 7.0f32 + h.to_f32() * 18.0f32, gy + 58.0f32, 18.0f32, 18.0f32)
+        let act: marrow.SlotAction = marrow.Ui.slot_ex("tc.pi.${h}", g_item_view(inv[h], cat, true), sr, marrow.SLOT_FLAG_PLAYER_INV)
+        if marrow.Ui.hit_test(sr) && !inv[h].is_empty() { hover = inv[h] }
+        if out_pkt.is_none() {
+            if map_slot_action(act) is .Some((ca, cg)) {
+                out_pkt = .Some(.Click { session_id: sid, zone: ZONE_PLAYER, slot: h.to_u16(), action: ca, arg: cg })
+            }
+        }
+        h += 1u64
+    }
+}
+
+priv fn g_draw_station_tabs(
+    w: TcWorld, cat: TcCatalog, cur_pos: BlockCoord, gx: f32, gy: f32, sid: u32,
+    mut out_pkt: Option<TcC2s>, mut tip: Vec<(str, u32)>,
+) needs { marrow.Ui } {
+    let tabs: Vec<(BlockCoord, u64, NodeKind)> = find_connected_stations(w, cur_pos)
+    if tabs.len() <= 1u64 { return }
+    let i: u64 = 0u64
+    while i < tabs.len() && i < 6u64 {
+        let (tp, bh, _k) = tabs[i]
+        let active: bool = tp == cur_pos
+        let tr: marrow.Rect = marrow.rect(gx + 4.0f32 + i.to_f32() * 28.0f32, gy - (if active { 25.0f32 } else { 23.0f32 }), 26.0f32, if active { 28.0f32 } else { 24.0f32 })
+        marrow.Ui.nine_slice(if active { theme.SPR_TAB_TOP_ON } else { theme.SPR_TAB_TOP_OFF }, tr, 1.0f32, false, 0xFFFF_FFFFu32)
+        marrow.Ui.r#region("tc.tab.r.${i}", tr, true)
+        marrow.Ui.item("tc.tab.i.${i}", g_icon_view(bh, cat), marrow.rect(tr.x + 5.0f32, tr.y + 5.0f32, 16.0f32, 16.0f32))
+        let nm: str = cat.item_name_by_hash.get_cloned(bh) ?? "Station".clone()
+        let it: marrow.Interaction = marrow.Ui.sense_ex("tc.tab.b.${i}", marrow.UiRole.Button, nm, 0.0f32, active, true, tr)
+        if it.hovered { tip.push((nm, 0xFFFF_FFFFu32)) }
+        if it.clicked && !active && out_pkt.is_none() {
+            out_pkt = .Some(.SwitchTab { session_id: sid, pos: tp })
+        }
+        i += 1u64
+    }
+}
+
+/// Draws a stacked multi-fluid tank with pixel tick marks, click-to-reorder, and rich mB tooltip!
+priv fn g_draw_fluid_tank(
+    id: str, r: marrow.Rect, tk: MultiTank, cat: TcCatalog, cfg: TcConfig,
+    clickable: bool, sid: u32, mut out_pkt: Option<TcC2s>, mut tip: Vec<(str, u32)>,
+) needs { marrow.Ui } {
+    g_well(r, 0x1A1A_1EFFu32)
+    let ix: f32 = r.x + 1.0f32
+    let iy: f32 = r.y + 1.0f32
+    let iw: f32 = r.w - 2.0f32
+    let ih: f32 = r.h - 2.0f32
+    let tot: i64 = tk.total_mb()
+    let cap: i64 = std.num.max(1i64, std.num.max(tk.capacity, tot))
+    let cur_bot: f32 = iy + ih
+    let hovered_layer: i32 = -1i32
+
+    let i: u64 = 0u64
+    while i < tk.count.to_u64() {
+        let fs: FluidStack = tk.layers[i]
+        let raw_h: f32 = (fs.amount.to_f32() / cap.to_f32()) * ih
+        let lh: f32 = std.num.max(3.0f32, kit_vanilla.snap_px(raw_h))
+        let top: f32 = std.num.max(iy, cur_bot - lh)
+        let lr: marrow.Rect = marrow.rect(ix, top, iw, cur_bot - top)
+        let rgb: u32 = cat.fluid_rgb(fs.fluid_hash)
+        let rr: u32 = (rgb >> 16u32) & 255u32
+        let gg: u32 = (rgb >> 8u32) & 255u32
+        let bb: u32 = rgb & 255u32
+        // Subtle 2-tone molten stripe texture for crisp pixel-art depth
+        g_fill(lr, rgb_to_rgba(rgb))
+        let hi_rgb: u32 = (std.num.min(255u32, rr + 34u32) << 16u32) | (std.num.min(255u32, gg + 28u32) << 8u32) | std.num.min(255u32, bb + 22u32)
+        let lo_rgb: u32 = ((rr * 195u32 / 255u32) << 16u32) | ((gg * 195u32 / 255u32) << 8u32) | (bb * 195u32 / 255u32)
+        g_fill(marrow.rect(lr.x, lr.y, lr.w, 1.0f32), rgb_to_rgba(hi_rgb))
+        let sy: f32 = lr.y + 3.0f32
+        while sy + 2.0f32 < lr.y + lr.h {
+            g_fill(marrow.rect(lr.x + 2.0f32, sy, std.num.max(2.0f32, lr.w - 6.0f32), 1.0f32), rgb_to_rgba(lo_rgb))
+            sy += 5.0f32
+        }
+        let it: marrow.Interaction = marrow.Ui.sense_ex("${id}.l.${i}", marrow.UiRole.Button, "fluid", 0.0f32, false, clickable, lr)
+        if it.hovered {
+            hovered_layer = i.to_i32()
+            g_fill(marrow.rect(lr.x, lr.y, lr.w, 1.0f32), 0xFFFF_FFFFu32)
+            g_fill(marrow.rect(lr.x, lr.y + lr.h - 1.0f32, lr.w, 1.0f32), 0xFFFF_FFFFu32)
+        }
+        if clickable && it.clicked && i > 0u64 && out_pkt.is_none() {
+            out_pkt = .Some(.ReorderFluid { session_id: sid, layer: i.to_u8() })
+        }
+        cur_bot = top
+        i += 1u64
+    }
+
+    // Crisp horizontal gauge tick marks
+    let ty: f32 = iy + 6.0f32
+    let ti: u32 = 0u32
+    while ty < iy + ih - 2.0f32 {
+        let tw: f32 = if ti % 2u32 == 0u32 { std.num.min(10.0f32, iw * 0.35f32) } else { std.num.min(5.0f32, iw * 0.2f32) }
+        g_fill(marrow.rect(ix, ty, tw, 1.0f32), 0x0000_0099u32)
+        ty += 8.0f32
+        ti += 1u32
+    }
+
+    if hovered_layer >= 0i32 {
+        let fs: FluidStack = tk.layers[hovered_layer.to_u64()]
+        let fnm: str = cat.fluid_name(fs.fluid_hash)
+        let uk: u8 = cat.fluid_unit(fs.fluid_hash)
+        let tc: i32 = cat.fluid_temp_c(fs.fluid_hash)
+        let tstr: str = if cfg.temp_celsius { "${tc} C" } else { "${tc + 273i32} K" }
+        tip.push((fnm, 0xFFFF_FFFFu32))
+        tip.push((format_fluid_amount(fs.amount, uk), 0xD8D8_D8FFu32))
+        tip.push(("Temp: ${tstr}", 0xFFAA_55FFu32))
+        if clickable && hovered_layer > 0i32 {
+            tip.push(("Click to move to bottom (drain)", 0x77DD_FFFFu32))
+        } else if clickable {
+            tip.push(("Bottom fluid (drains first)", 0x77FF_77FFu32))
+        }
+    } else if marrow.Ui.hit_test(r) {
+        tip.push(("Capacity: ${tot} / ${tk.capacity} mB", 0xD8D8_D8FFu32))
+        if tk.capacity >= MB_INGOT {
+            tip.push(("(${tk.capacity / MB_INGOT} Ingots max)", 0x9999_99FFu32))
+        }
+    }
+}
+
+priv fn g_draw_fuel_gauge(r: marrow.Rect, w: TcWorld, cat: TcCatalog, cfg: TcConfig, ni: u64, mut tip: Vec<(str, u32)>) needs { marrow.Ui } {
+    g_well(r, 0x1A1A_1EFFu32)
+    let k: NodeKind = w.nodes[ni].kind
+    let f_amt: i64 = 0i64
+    let f_cap: i64 = 0i64
+    let f_hash: u64 = w.nodes[ni].fuel_fluid
+    let f_temp: i32 = w.nodes[ni].fuel_temp
+    if k == .Melter || k == .Alloyer {
+        let below: BlockCoord = w.nodes[ni].pos.offset(0i32, -1i32, 0i32)
+        if w.find(below) is .Some(bi) {
+            if w.nodes[bi].kind == .Tank {
+                let b: FluidStack = w.nodes[bi].tank.bottom()
+                f_amt = b.amount; f_cap = w.nodes[bi].tank.capacity
+                if !b.is_empty() { f_hash = b.fluid_hash }
+                let (pt, _pr, _pf) = peek_fuel_at(w, cat, below)
+                if pt > 0i32 { f_temp = pt }
+            } else if w.nodes[bi].kind == .Heater {
+                f_amt = w.nodes[bi].fuel_ticks.to_i64()
+                f_cap = std.num.max(1i32, w.nodes[bi].fuel_total).to_i64()
+                f_temp = 800i32
+            }
+        }
+    } else {
+        let i: u64 = 0u64
+        while i < w.nodes[ni].fuel_tank_count.to_u64() && i < 16u64 {
+            let fp: BlockCoord = w.nodes[ni].fuel_tanks[i]
+            if w.find(fp) is .Some(fi) {
+                let b: FluidStack = w.nodes[fi].tank.bottom()
+                f_amt += b.amount
+                f_cap += w.nodes[fi].tank.capacity
+                if !b.is_empty() && f_hash == 0u64 { f_hash = b.fluid_hash }
+                let (pt, _pr, _pf) = peek_fuel_at(w, cat, fp)
+                if pt > f_temp { f_temp = pt }
+            }
+            i += 1u64
+        }
+    }
+    let ih: f32 = r.h - 2.0f32
+    let frac: f32 = if f_cap > 0i64 && f_amt > 0i64 {
+        std.num.clamp(f_amt.to_f32() / f_cap.to_f32(), 0.06f32, 1.0f32)
+    } else if w.nodes[ni].fuel_ticks > 0i32 {
+        0.15f32
+    } else { 0.0f32 }
+    if frac > 0.0f32 {
+        let fh: f32 = kit_vanilla.snap_px(frac * ih)
+        let rgb: u32 = if f_hash != 0u64 { cat.fluid_rgb(f_hash) } else { 0xFF7711u32 }
+        g_fill(marrow.rect(r.x + 1.0f32, r.y + 1.0f32 + ih - fh, r.w - 2.0f32, fh), rgb_to_rgba(rgb))
+    }
+    if marrow.Ui.hit_test(r) {
+        if f_hash != 0u64 {
+            tip.push(("Fuel: ${cat.fluid_name(f_hash)}", 0xFFCC_66FFu32))
+            tip.push(("${f_amt} / ${f_cap} mB", 0xD8D8_D8FFu32))
+        } else if f_temp > 0i32 {
+            tip.push(("Solid Fuel (Heater)".clone(), 0xFFCC_66FFu32))
+        } else {
+            tip.push(("No Fuel".clone(), 0xFF66_66FFu32))
+        }
+        if f_temp > 0i32 {
+            let ts: str = if cfg.temp_celsius { "${f_temp} C" } else { "${f_temp + 273i32} K" }
+            tip.push(("Temperature: ${ts}", 0xFF99_44FFu32))
+        }
+    }
+}
+
+priv fn g_draw_node_slot(
+    id: str, r: marrow.Rect, st: TcStack, cat: TcCatalog, sid: u32, zone: u8, slot: u16,
+    mut out_pkt: Option<TcC2s>, mut hover: TcStack,
+) needs { marrow.Ui } {
+    let act: marrow.SlotAction = marrow.Ui.slot_ex(id, g_item_view(st, cat, true), r, 0u8)
+    if marrow.Ui.hit_test(r) && !st.is_empty() { hover = st }
+    if out_pkt.is_none() {
+        if map_slot_action(act) is .Some((ca, cg)) {
+            out_pkt = .Some(.Click { session_id: sid, zone, slot, action: ca, arg: cg })
+        }
+    }
+}
+
+priv fn g_draw_wrapped(id_pfx: str, text: str, x: f32, y: f32, max_w: f32, max_lines: u32, rgba: u32) needs { marrow.Ui } {
+    let words: Vec<str> = text.split(" ")
+    let line: str = "".clone()
+    let ln: u32 = 0u32
+    let i: u64 = 0u64
+    while i < words.len() && ln < max_lines {
+        let wd: str = words[i].clone()
+        if !wd.is_empty() {
+            let cand: str = if line.is_empty() { wd.clone() } else { "${line} ${wd}" }
+            if marrow.Ui.measure_text(cand, 0u8, 1.0f32, 0u8) > max_w && !line.is_empty() {
+                g_text("${id_pfx}.${ln}", line, x, y + ln.to_f32() * 10.0f32, rgba, false)
+                ln += 1u32
+                line = wd
+            } else {
+                line = cand
+            }
+        }
+        i += 1u64
+    }
+    if !line.is_empty() && ln < max_lines {
+        g_text("${id_pfx}.${ln}", line, x, y + ln.to_f32() * 10.0f32, rgba, false)
+    }
+}
+
+priv fn g_render_book(mut sc: TcScreen, cat: TcCatalog, vw: f32, vh: f32) needs { marrow.Ui } {
+    g_fill(marrow.rect(0.0f32, 0.0f32, vw, vh), 0x0000_00A8u32)
+    let bw: f32 = 340.0f32
+    let bh: f32 = 212.0f32
+    let gx: f32 = kit_vanilla.snap_px((vw - bw) * 0.5f32)
+    let gy: f32 = kit_vanilla.snap_px((vh - bh) * 0.5f32)
+    // Leather cover outline + warm parchment 2-page spread
+    let cover_col: u32 = match sc.book_idx {
+        0u8 => 0x6B4A_2BFFu32, // Materials & You
+        1u8 => 0x5C5C_5CFFu32, // Puny Smelting
+        2u8 => 0x3D3D_42FFu32, // Mighty Smelting
+        3u8 => 0x2F6B_6BFFu32, // Tinkers' Gadgetry
+        4u8 => 0x4A30_28FFu32, // Fantastic Foundry
+        _   => 0x7A5C_1EFFu32, // Encyclopedia
+    }
+    let book_title: str = match sc.book_idx {
+        0u8 => "Materials and You",
+        1u8 => "Puny Smelting",
+        2u8 => "Mighty Smelting",
+        3u8 => "Tinkers' Gadgetry",
+        4u8 => "Fantastic Foundry",
+        _   => "Encyclopedia of Tinkering",
+    }
+    g_fill(marrow.rect(gx - 2.0f32, gy - 2.0f32, bw + 4.0f32, bh + 4.0f32), 0x0B0B_0BFFu32)
+    g_fill(marrow.rect(gx, gy, bw, bh), cover_col)
+    marrow.Ui.r#region("tc.book.bg", marrow.rect(gx, gy, bw, bh), true)
+    // Left & right parchment pages
+    g_fill(marrow.rect(gx + 8.0f32, gy + 24.0f32, 158.0f32, bh - 50.0f32), 0xF3E6_C8FFu32)
+    g_fill(marrow.rect(gx + 174.0f32, gy + 24.0f32, 158.0f32, bh - 50.0f32), 0xEFE0_BEFFu32)
+    g_fill(marrow.rect(gx + 166.0f32, gy + 24.0f32, 8.0f32, bh - 50.0f32), 0xC8B4_8AFFu32) // spine crease
+
+    g_text("tc.bk.title", book_title, gx + 10.0f32, gy + 8.0f32, 0xFFF3_D1FFu32, true)
+    // Section tabs on top-right
+    let tlabels: [str; 4] = ["Guide", "Mats", "Alloys", "Mods"]
+    let ti: u64 = 0u64
+    while ti < 4u64 {
+        let tr: marrow.Rect = marrow.rect(gx + 162.0f32 + ti.to_f32() * 42.0f32, gy + 4.0f32, 40.0f32, 16.0f32)
+        if g_btn("tc.bk.t.${ti}", tlabels[ti], tr, sc.book_tab != ti.to_u8()) {
+            sc.book_tab = ti.to_u8()
+            sc.book_page = 0u32
+        }
+        ti += 1u64
+    }
+
+    let total_items: u32 = 0u32
+    if sc.book_tab == 0u8 {
+        let idxs: Vec<u64> = Vec.new<u64>()
+        let i: u64 = 0u64
+        while i < cat.book_pages.len() {
+            if cat.book_pages[i].book_idx == sc.book_idx { idxs.push(i) }
+            i += 1u64
+        }
+        total_items = idxs.len().to_u32()
+        let side: u32 = 0u32
+        while side < 2u32 {
+            let pi: u32 = sc.book_page * 2u32 + side
+            if pi < total_items {
+                let bp_i: u64 = idxs[pi.to_u64()]
+                let px: f32 = if side == 0u32 { gx + 14.0f32 } else { gx + 180.0f32 }
+                g_text("tc.bk.s.${side}", cat.book_pages[bp_i].section, px, gy + 29.0f32, 0x7A5C_38FFu32, false)
+                g_text("tc.bk.h.${side}", cat.book_pages[bp_i].title, px, gy + 40.0f32, 0x2A1A_0AFFu32, false)
+                g_fill(marrow.rect(px, gy + 50.0f32, 146.0f32, 1.0f32), 0xB89F_72FFu32)
+                g_draw_wrapped("tc.bk.b.${side}", cat.book_pages[bp_i].body, px, gy + 55.0f32, 146.0f32, 12u32, 0x3324_15FFu32)
+            }
+            side += 1u32
+        }
+    } else if sc.book_tab == 1u8 {
+        total_items = cat.materials.len().to_u32()
+        let side: u32 = 0u32
+        while side < 2u32 {
+            let mi: u32 = sc.book_page * 2u32 + side
+            if mi < total_items {
+                let mu: u64 = mi.to_u64()
+                let px: f32 = if side == 0u32 { gx + 14.0f32 } else { gx + 180.0f32 }
+                g_fill(marrow.rect(px, gy + 32.0f32, 8.0f32, 8.0f32), rgb_to_rgba(cat.materials[mu].color_rgb))
+                g_text("tc.bm.n.${side}", cat.materials[mu].name, px + 12.0f32, gy + 32.0f32, 0x2216_0AFFu32, false)
+                let cr: str = if (cat.materials[mu].flags & 1u32) != 0u32 { "Part Builder" } else { "Smeltery Cast" }
+                g_text("tc.bm.t.${side}", "Tier ${cat.materials[mu].tier} - ${cr}", px, gy + 45.0f32, 0x6B52_34FFu32, false)
+                g_fill(marrow.rect(px, gy + 55.0f32, 146.0f32, 1.0f32), 0xB89F_72FFu32)
+                let y: f32 = gy + 61.0f32
+                if (cat.materials[mu].stat_mask & 1u32) != 0u32 {
+                    g_text("tc.bm.h0.${side}", "Head: ${cat.materials[mu].hd_dur} dur", px, y, 0x2E20_12FFu32, false); y += 11.0f32
+                    g_text("tc.bm.h1.${side}", "  Tier: ${tier_name(cat.materials[mu].hd_tier)}", px, y, 0x2E20_12FFu32, false); y += 11.0f32
+                    g_text("tc.bm.h2.${side}", "  Speed: ${fmt_x100(cat.materials[mu].hd_spd)}  Atk: ${fmt_x100(cat.materials[mu].hd_atk)}", px, y, 0x2E20_12FFu32, false); y += 13.0f32
+                }
+                if (cat.materials[mu].stat_mask & 2u32) != 0u32 {
+                    g_text("tc.bm.n0.${side}", "Handle: ${100i32 + cat.materials[mu].hn_dur}% dur", px, y, 0x2E20_12FFu32, false); y += 11.0f32
+                    g_text("tc.bm.n1.${side}", "  Spd ${100i32 + cat.materials[mu].hn_spd}% Atk ${100i32 + cat.materials[mu].hn_atk}%", px, y, 0x2E20_12FFu32, false); y += 13.0f32
+                }
+                if cat.materials[mu].trait_count > 0u8 {
+                    let tr0: u16 = cat.materials[mu].traits[0u64].mod_idx
+                    if tr0.to_u64() < cat.modifiers.len() {
+                        g_text("tc.bm.tr.${side}", "Trait: ${cat.modifiers[tr0.to_u64()].name}", px, y, 0x5A2A_7AFFu32, false)
+                        g_draw_wrapped("tc.bm.td.${side}", cat.modifiers[tr0.to_u64()].desc, px, y + 11.0f32, 146.0f32, 4u32, 0x4A38_24FFu32)
+                    }
+                }
+            }
+            side += 1u32
+        }
+    } else if sc.book_tab == 2u8 {
+        total_items = cat.alloys.len().to_u32()
+        let side: u32 = 0u32
+        while side < 2u32 {
+            let ai: u32 = sc.book_page * 2u32 + side
+            if ai < total_items {
+                let ar: AlloyRecipe = cat.alloys[ai.to_u64()]
+                let px: f32 = if side == 0u32 { gx + 14.0f32 } else { gx + 180.0f32 }
+                g_fill(marrow.rect(px, gy + 32.0f32, 10.0f32, 10.0f32), rgb_to_rgba(cat.fluid_rgb(ar.out_fluid)))
+                g_text("tc.ba.n.${side}", cat.fluid_name(ar.out_fluid), px + 14.0f32, gy + 33.0f32, 0x2216_0AFFu32, false)
+                g_text("tc.ba.o.${side}", "Output: ${ar.out_amount} mB (${ar.temp_c} C)", px, gy + 48.0f32, 0x7A3A_10FFu32, false)
+                g_fill(marrow.rect(px, gy + 59.0f32, 146.0f32, 1.0f32), 0xB89F_72FFu32)
+                let j: u64 = 0u64
+                while j < ar.input_count.to_u64() {
+                    let fs: FluidStack = ar.inputs[j]
+                    let y: f32 = gy + 66.0f32 + j.to_f32() * 18.0f32
+                    g_fill(marrow.rect(px, y, 8.0f32, 8.0f32), rgb_to_rgba(cat.fluid_rgb(fs.fluid_hash)))
+                    g_text("tc.ba.i.${side}.${j}", "${fs.amount} mB ${cat.fluid_name(fs.fluid_hash)}", px + 12.0f32, y, 0x2E20_12FFu32, false)
+                    j += 1u64
+                }
+            }
+            side += 1u32
+        }
+    } else {
+        total_items = cat.modifiers.len().to_u32()
+        let side: u32 = 0u32
+        while side < 2u32 {
+            let mi: u32 = sc.book_page * 2u32 + side
+            if mi < total_items {
+                let mu: u64 = mi.to_u64()
+                let px: f32 = if side == 0u32 { gx + 14.0f32 } else { gx + 180.0f32 }
+                g_fill(marrow.rect(px, gy + 32.0f32, 8.0f32, 8.0f32), rgb_to_rgba(cat.modifiers[mu].color_rgb))
+                g_text("tc.bd.n.${side}", cat.modifiers[mu].name, px + 12.0f32, gy + 32.0f32, 0x2216_0AFFu32, false)
+                g_text("tc.bd.i.${side}", "tconstruct:${cat.modifiers[mu].id}", px, gy + 45.0f32, 0x7A66_4CFFu32, false)
+                g_fill(marrow.rect(px, gy + 55.0f32, 146.0f32, 1.0f32), 0xB89F_72FFu32)
+                g_draw_wrapped("tc.bd.d.${side}", cat.modifiers[mu].desc, px, gy + 62.0f32, 146.0f32, 10u32, 0x3324_15FFu32)
+            }
+            side += 1u32
+        }
+    }
+
+    let max_spread: u32 = if total_items == 0u32 { 0u32 } else { (total_items - 1u32) / 2u32 }
+    if sc.book_page > max_spread { sc.book_page = max_spread }
+    if g_btn("tc.bk.prev", "< Prev", marrow.rect(gx + 10.0f32, gy + bh - 22.0f32, 54.0f32, 18.0f32), sc.book_page > 0u32) {
+        sc.book_page -= 1u32
+    }
+    let ptxt: str = "Page ${sc.book_page + 1u32} / ${max_spread + 1u32}"
+    g_text("tc.bk.pg", ptxt, gx + 132.0f32, gy + bh - 17.0f32, 0xFFF3_D1FFu32, true)
+    if g_btn("tc.bk.next", "Next >", marrow.rect(gx + bw - 122.0f32, gy + bh - 22.0f32, 54.0f32, 18.0f32), sc.book_page < max_spread) {
+        sc.book_page += 1u32
+    }
+    if g_btn("tc.bk.done", "Done", marrow.rect(gx + bw - 62.0f32, gy + bh - 22.0f32, 52.0f32, 18.0f32), true) {
+        sc.close_req = true
+    }
+}
+
+priv fn g_cfg_toggle(id: str, lbl: str, x: f32, y: f32, w: f32, mut val: bool) needs { marrow.Ui } {
+    g_text("${id}.l", lbl, x, y + 4.0f32, 0x2A2A_2AFFu32, false)
+    let txt: str = if val { "[ON]" } else { "[OFF]" }
+    if g_btn(id, txt, marrow.rect(x + w - 48.0f32, y, 48.0f32, 16.0f32), true) {
+        val = !val
+    }
+}
+
+priv fn g_cfg_step(id: str, lbl: str, x: f32, y: f32, w: f32, mut val: i32, lo: i32, hi: i32) needs { marrow.Ui } {
+    g_text("${id}.l", "${lbl}: ${val}", x, y + 4.0f32, 0x2A2A_2AFFu32, false)
+    if g_btn("${id}.m", "-", marrow.rect(x + w - 44.0f32, y, 20.0f32, 16.0f32), val > lo) { val -= 1i32 }
+    if g_btn("${id}.p", "+", marrow.rect(x + w - 20.0f32, y, 20.0f32, 16.0f32), val < hi) { val += 1i32 }
+}
+
+priv fn g_render_config(mut sc: TcScreen, vw: f32, vh: f32) needs { marrow.Ui } {
+    g_fill(marrow.rect(0.0f32, 0.0f32, vw, vh), 0x0000_00A8u32)
+    let pw: f32 = 280.0f32
+    let ph: f32 = 232.0f32
+    let gx: f32 = kit_vanilla.snap_px((vw - pw) * 0.5f32)
+    let gy: f32 = kit_vanilla.snap_px((vh - ph) * 0.5f32)
+    g_panel(marrow.rect(gx, gy, pw, ph), "tc.cfg.panel")
+    g_text("tc.cfg.t", "Tinkers' Construct Config", gx + 10.0f32, gy + 8.0f32, 0x3030_30FFu32, false)
+    g_well(marrow.rect(gx + 8.0f32, gy + 22.0f32, pw - 16.0f32, ph - 52.0f32), 0xB0B0_B0FFu32)
+    let rx: f32 = gx + 14.0f32
+    let rw: f32 = pw - 28.0f32
+    let y: f32 = gy + 27.0f32
+    g_cfg_toggle("tc.c.bk", "Spawn with book", rx, y, rw, mut sc.cfg_draft.spawn_with_book); y += 19.0f32
+    g_cfg_toggle("tc.c.wb", "Wither necrotic bone drop", rx, y, rw, mut sc.cfg_draft.wither_bone_drop); y += 19.0f32
+    g_cfg_toggle("tc.c.ia", "Allow ingotless alloys", rx, y, rw, mut sc.cfg_draft.allow_ingotless_alloys); y += 19.0f32
+    g_cfg_toggle("tc.c.ao", "3D AoE mining outline", rx, y, rw, mut sc.cfg_draft.render_aoe_outline); y += 19.0f32
+    g_cfg_toggle("tc.c.wi", "3D table/smeltery items", rx, y, rw, mut sc.cfg_draft.render_world_items); y += 19.0f32
+    g_cfg_toggle("tc.c.tc", "Temperature in Celsius", rx, y, rw, mut sc.cfg_draft.temp_celsius); y += 19.0f32
+    g_cfg_step("tc.c.sn", "Smeltery nuggets/ore", rx, y, rw, mut sc.cfg_draft.smeltery_nuggets, 1i32, 45i32); y += 19.0f32
+    g_cfg_step("tc.c.fn", "Foundry nuggets/ore", rx, y, rw, mut sc.cfg_draft.foundry_nuggets, 1i32, 45i32); y += 19.0f32
+    g_cfg_step("tc.c.fb", "Foundry byproduct/ore", rx, y, rw, mut sc.cfg_draft.foundry_bp_nuggets, 1i32, 45i32)
+
+    if g_btn("tc.c.rst", "Reset", marrow.rect(gx + 10.0f32, gy + ph - 25.0f32, 64.0f32, 18.0f32), true) {
+        sc.cfg_draft = TcConfig.defaults()
+    }
+    if g_btn("tc.c.can", "Cancel", marrow.rect(gx + pw - 142.0f32, gy + ph - 25.0f32, 62.0f32, 18.0f32), true) {
+        sc.close_req = true
+    }
+    if g_btn("tc.c.sav", "Done", marrow.rect(gx + pw - 74.0f32, gy + ph - 25.0f32, 64.0f32, 18.0f32), true) {
+        sc.cfg_draft = sc.cfg_draft.clamped()
+        sc.cfg_save_pending = true
+        sc.close_req = true
+    }
+}
+
+/// Renders the active Tinkers' Construct GUI (if any) and returns an optional `TcC2s` packet to send.
+pub fn render_tc_gui(
+    mut sc: TcScreen,
+    w: TcWorld,
+    cat: TcCatalog,
+    cfg: TcConfig,
+    inv: [TcStack; 36],
+) -> Option<TcC2s> needs { marrow.Ui, marrow.Input, marrow.WorldRead } {
+    if sc.kind == .None { return .None }
+    let (vw, vh) = marrow.Ui.viewport()
+    if vw < 64.0f32 || vh < 64.0f32 { return .None }
+
+    if sc.kind == .Book {
+        g_render_book(mut sc, cat, vw, vh)
+        return .None
+    }
+    if sc.kind == .Config {
+        g_render_config(mut sc, vw, vh)
+        return .None
+    }
+
+    let .Some(ni) = w.find(sc.pos) else {
+        sc.close_req = true
+        return .None
+    }
+    let kind: NodeKind = w.nodes[ni].kind
+    let sid: u32 = sc.session_id
+    let out_pkt: Option<TcC2s> = .None
+    let hover: TcStack = TcStack.empty()
+    let tip: Vec<(str, u32)> = Vec.new<(str, u32)>()
+
+    // Flat dim backdrop (no blur, matches vanilla container screens)
+    g_fill(marrow.rect(0.0f32, 0.0f32, vw, vh), 0x0000_0099u32)
+
+    let pw: f32 = 176.0f32
+    let ph: f32 = 176.0f32
+    let gx: f32 = kit_vanilla.snap_px((vw - pw) * 0.5f32)
+    let gy: f32 = kit_vanilla.snap_px((vh - ph) * 0.5f32)
+
+    // Connected station tabs above main panel
+    if node_is_station_tab(kind) {
+        g_draw_station_tabs(w, cat, sc.pos, gx, gy, sid, mut out_pkt, mut tip)
+    }
+
+    g_panel(marrow.rect(gx, gy, pw, ph), "tc.main")
+    let title: str = cat.item_name_by_hash.get_cloned(w.nodes[ni].block_hash) ?? "Tinkers' Construct".clone()
+    g_text("tc.title", title, gx + 8.0f32, gy + 6.0f32, 0x4040_40FFu32, false)
+
+    if kind == .CraftingStation {
+        let r: u64 = 0u64
+        while r < 3u64 {
+            let c: u64 = 0u64
+            while c < 3u64 {
+                let idx: u64 = r * 3u64 + c
+                let sr: marrow.Rect = marrow.rect(gx + 29.0f32 + c.to_f32() * 18.0f32, gy + 20.0f32 + r.to_f32() * 18.0f32, 18.0f32, 18.0f32)
+                g_draw_node_slot("tc.cs.${idx}", sr, w.nodes[ni].items[idx], cat, sid, ZONE_NODE, idx.to_u16(), mut out_pkt, mut hover)
+                c += 1u64
+            }
+            r += 1u64
+        }
+        g_draw_arrow(gx + 90.0f32, gy + 39.0f32)
+        marrow.Ui.nine_slice(theme.SPR_SLOT_LARGE, marrow.rect(gx + 120.0f32, gy + 34.0f32, 26.0f32, 26.0f32), 1.0f32, false, 0xFFFF_FFFFu32)
+        g_draw_node_slot("tc.cs.res", marrow.rect(gx + 124.0f32, gy + 38.0f32, 18.0f32, 18.0f32), sc.craft_preview, cat, sid, ZONE_RESULT, 0u16, mut out_pkt, mut hover)
+
+        // Adjacent Tinkers' chest side-panel!
+        if sc.has_side_chest {
+            if w.find(sc.side_chest_pos) is .Some(ci) {
+                let sx: f32 = gx - 118.0f32
+                if sx >= 2.0f32 {
+                    g_panel(marrow.rect(sx, gy, 114.0f32, ph), "tc.cs.side")
+                    g_text("tc.cs.st", "Side Chest", sx + 7.0f32, gy + 6.0f32, 0x4040_40FFu32, false)
+                    let sl: u64 = std.num.min(w.nodes[ci].items.len(), 36u64)
+                    let k: u64 = 0u64
+                    while k < sl {
+                        let col: f32 = (k % 6u64).to_f32()
+                        let row: f32 = (k / 6u64).to_f32()
+                        let sr: marrow.Rect = marrow.rect(sx + 6.0f32 + col * 17.0f32, gy + 19.0f32 + row * 17.0f32, 17.0f32, 17.0f32)
+                        g_draw_node_slot("tc.sc.${k}", sr, w.nodes[ci].items[k], cat, sid, ZONE_SIDE_CHEST, k.to_u16(), mut out_pkt, mut hover)
+                        k += 1u64
+                    }
+                }
+            }
+        }
+    } else if kind == .PartBuilder {
+        // Left pattern selector side-panel (4x6 = 24 patterns)
+        let lx: f32 = gx - 86.0f32
+        if lx >= 2.0f32 {
+            g_panel(marrow.rect(lx, gy, 82.0f32, 134.0f32), "tc.pb.pats")
+            g_text("tc.pb.pt", "Patterns", lx + 6.0f32, gy + 6.0f32, 0x4040_40FFu32, false)
+            g_well(marrow.rect(lx + 5.0f32, gy + 18.0f32, 72.0f32, 108.0f32), 0x8B8B_8BFFu32)
+            let is_sand: bool = !w.nodes[ni].items[0u64].is_empty() && w.nodes[ni].items[0u64].item_hash != tc_hash("pattern")
+            let count: u64 = if is_sand { 24u64 } else { std.num.min(24u64, cat.part_builder.len()) }
+            let i: u64 = 0u64
+            while i < count {
+                let col: f32 = (i % 4u64).to_f32()
+                let row: f32 = (i / 4u64).to_f32()
+                let br: marrow.Rect = marrow.rect(lx + 6.0f32 + col * 18.0f32, gy + 19.0f32 + row * 18.0f32, 17.0f32, 17.0f32)
+                let sel: bool = w.nodes[ni].sel_idx == i.to_u32()
+                let it: marrow.Interaction = marrow.Ui.sense_ex("tc.pb.p.${i}", marrow.UiRole.Button, "pat", 0.0f32, sel, true, br)
+                g_fill(br, if sel { 0x5555_55FFu32 } else if it.hovered { 0xAAAA_AAFFu32 } else { 0x8B8B_8BFFu32 })
+                if sel {
+                    g_fill(marrow.rect(br.x, br.y, br.w, 1.0f32), 0xFFFF_A0FFu32)
+                    g_fill(marrow.rect(br.x, br.y + br.h - 1.0f32, br.w, 1.0f32), 0xFFFF_A0FFu32)
+                }
+                if !is_sand && i < cat.part_builder.len() {
+                    let rh: u64 = cat.part_builder[i].result_hash
+                    marrow.Ui.item("tc.pb.pi.${i}", g_icon_view(rh, cat), marrow.rect(br.x, br.y, 16.0f32, 16.0f32))
+                    if it.hovered {
+                        let nm: str = cat.item_name_by_hash.get_cloned(rh) ?? cat.part_builder[i].pattern.clone()
+                        tip.push((nm, 0xFFFF_FFFFu32))
+                        tip.push(("Cost: ${cat.part_builder[i].cost}", 0xFFCC_55FFu32))
+                    }
+                }
+                if it.clicked && out_pkt.is_none() {
+                    out_pkt = .Some(.Select { session_id: sid, index: i.to_u32() })
+                }
+                i += 1u64
+            }
+        }
+        // Pattern, Material, Leftover, Result
+        g_text("tc.pb.l0", "Pat", gx + 20.0f32, gy + 22.0f32, 0x5555_55FFu32, false)
+        g_draw_node_slot("tc.pb.0", marrow.rect(gx + 19.0f32, gy + 32.0f32, 18.0f32, 18.0f32), w.nodes[ni].items[0u64], cat, sid, ZONE_NODE, 0u16, mut out_pkt, mut hover)
+        g_text("tc.pb.l1", "Mat", gx + 48.0f32, gy + 22.0f32, 0x5555_55FFu32, false)
+        g_draw_node_slot("tc.pb.1", marrow.rect(gx + 47.0f32, gy + 32.0f32, 18.0f32, 18.0f32), w.nodes[ni].items[1u64], cat, sid, ZONE_NODE, 1u16, mut out_pkt, mut hover)
+        g_draw_node_slot("tc.pb.2", marrow.rect(gx + 47.0f32, gy + 54.0f32, 18.0f32, 18.0f32), w.nodes[ni].items[2u64], cat, sid, ZONE_NODE, 2u16, mut out_pkt, mut hover)
+        g_draw_arrow(gx + 82.0f32, gy + 34.0f32)
+        marrow.Ui.nine_slice(theme.SPR_SLOT_LARGE, marrow.rect(gx + 120.0f32, gy + 28.0f32, 26.0f32, 26.0f32), 1.0f32, false, 0xFFFF_FFFFu32)
+        g_draw_node_slot("tc.pb.res", marrow.rect(gx + 124.0f32, gy + 32.0f32, 18.0f32, 18.0f32), sc.station_preview, cat, sid, ZONE_RESULT, 0u16, mut out_pkt, mut hover)
+        // Right material stats panel
+        let rx: f32 = gx + pw + 4.0f32
+        if rx + 112.0f32 <= vw {
+            g_panel(marrow.rect(rx, gy, 112.0f32, 120.0f32), "tc.pb.info")
+            let mat_s: TcStack = w.nodes[ni].items[1u64]
+            if !mat_s.is_empty() && (cat.mat_item_by_hash.lookup(mat_s.item_hash) is .Some(mri)) {
+                let mu: u64 = cat.mat_items[mri.to_u64()].mat_idx.to_u64()
+                g_text("tc.pb.mn", cat.materials[mu].name, rx + 7.0f32, gy + 8.0f32, 0x2222_22FFu32, false)
+                let craft: bool = (cat.materials[mu].flags & 1u32) != 0u32
+                g_text("tc.pb.mc", if craft { "Tier ${cat.materials[mu].tier} (Craftable)" } else { "Must be cast!" }, rx + 7.0f32, gy + 20.0f32, if craft { 0x2E6B_2EFFu32 } else { 0x9922_22FFu32 }, false)
+                if (cat.materials[mu].stat_mask & 1u32) != 0u32 {
+                    g_text("tc.pb.s0", "Dur: ${cat.materials[mu].hd_dur}", rx + 7.0f32, gy + 36.0f32, 0x3333_33FFu32, false)
+                    g_text("tc.pb.s1", "Tier: ${tier_name(cat.materials[mu].hd_tier)}", rx + 7.0f32, gy + 47.0f32, 0x3333_33FFu32, false)
+                    g_text("tc.pb.s2", "Spd: ${fmt_x100(cat.materials[mu].hd_spd)}", rx + 7.0f32, gy + 58.0f32, 0x3333_33FFu32, false)
+                    g_text("tc.pb.s3", "Atk: ${fmt_x100(cat.materials[mu].hd_atk)}", rx + 7.0f32, gy + 69.0f32, 0x3333_33FFu32, false)
+                }
+            } else {
+                g_text("tc.pb.mh", "Insert pattern", rx + 7.0f32, gy + 10.0f32, 0x5555_55FFu32, false)
+                g_text("tc.pb.mh2", "and material.", rx + 7.0f32, gy + 21.0f32, 0x5555_55FFu32, false)
+            }
+        }
+    } else if kind == .TinkerStation || kind == .TinkersAnvil || kind == .ScorchedAnvil {
+        let is_anvil: bool = kind != .TinkerStation
+        // Left layout selector (Repair/Modify + 23 tool layouts)
+        let lx: f32 = gx - 90.0f32
+        if lx >= 2.0f32 {
+            g_panel(marrow.rect(lx, gy, 86.0f32, 146.0f32), "tc.ts.lay")
+            g_text("tc.ts.lt", if is_anvil { "Anvil" } else { "Tools" }, lx + 6.0f32, gy + 6.0f32, 0x4040_40FFu32, false)
+            let cnt: u64 = std.num.min(24u64, cat.layouts.len())
+            let i: u64 = 0u64
+            while i < cnt {
+                let col: f32 = (i % 4u64).to_f32()
+                let row: f32 = (i / 4u64).to_f32()
+                let br: marrow.Rect = marrow.rect(lx + 6.0f32 + col * 19.0f32, gy + 18.0f32 + row * 19.0f32, 18.0f32, 18.0f32)
+                let sel: bool = w.nodes[ni].sel_idx == i.to_u32()
+                let it: marrow.Interaction = marrow.Ui.sense_ex("tc.ts.l.${i}", marrow.UiRole.Button, cat.layouts[i].name, 0.0f32, sel, true, br)
+                marrow.Ui.nine_slice(if sel { theme.SPR_BTN_DISABLED } else if it.hovered { theme.SPR_BTN_HOVER } else { theme.SPR_BTN_IDLE }, br, 1.0f32, false, 0xFFFF_FFFFu32)
+                marrow.Ui.item("tc.ts.li.${i}", g_icon_view(cat.layouts[i].icon_hash, cat), marrow.rect(br.x + 1.0f32, br.y + 1.0f32, 16.0f32, 16.0f32))
+                if it.hovered { tip.push((cat.layouts[i].name.clone(), 0xFFFF_FFFFu32)) }
+                if it.clicked && out_pkt.is_none() {
+                    out_pkt = .Some(.Select { session_id: sid, index: i.to_u32() })
+                }
+                i += 1u64
+            }
+        }
+        // Rename box
+        let rn_r: marrow.Rect = marrow.rect(gx + 8.0f32, gy + 17.0f32, 160.0f32, 14.0f32)
+        let rres: marrow.InputResult = marrow.Ui.text_edit("tc.ts.rename", sc.rename_text, "Rename tool...", 40u32, rn_r, 0u8)
+        sc.text_focused = rres.focused
+        if rres.changed {
+            sc.rename_text = rres.value.clone()
+            if out_pkt.is_none() {
+                out_pkt = .Some(.Rename { session_id: sid, name: rres.value })
+            }
+        }
+        // Center tool slot (0) + surrounding input slots (1..3 or 1..5)
+        g_draw_node_slot("tc.ts.0", marrow.rect(gx + 36.0f32, gy + 50.0f32, 18.0f32, 18.0f32), w.nodes[ni].items[0u64], cat, sid, ZONE_NODE, 0u16, mut out_pkt, mut hover)
+        let pos_xy: [(f32, f32); 5] = [
+            (14.0f32, 36.0f32), (58.0f32, 36.0f32), (14.0f32, 62.0f32),
+            (58.0f32, 62.0f32), (80.0f32, 50.0f32),
+        ]
+        let max_in: u64 = if is_anvil { 5u64 } else { 3u64 }
+        let s: u64 = 0u64
+        while s < max_in {
+            let (ox, oy) = pos_xy[s]
+            g_draw_node_slot("tc.ts.${s + 1u64}", marrow.rect(gx + ox, gy + oy, 18.0f32, 18.0f32), w.nodes[ni].items[s + 1u64], cat, sid, ZONE_NODE, (s + 1u64).to_u16(), mut out_pkt, mut hover)
+            s += 1u64
+        }
+        g_draw_arrow(gx + 104.0f32, gy + 51.0f32)
+        marrow.Ui.nine_slice(theme.SPR_SLOT_LARGE, marrow.rect(gx + 132.0f32, gy + 46.0f32, 26.0f32, 26.0f32), 1.0f32, false, 0xFFFF_FFFFu32)
+        g_draw_node_slot("tc.ts.res", marrow.rect(gx + 136.0f32, gy + 50.0f32, 18.0f32, 18.0f32), sc.station_preview, cat, sid, ZONE_RESULT, 0u16, mut out_pkt, mut hover)
+
+        // Right-hand Tinkers' stats & traits panel!
+        let rx: f32 = gx + pw + 4.0f32
+        let sw: f32 = if rx + 164.0f32 <= vw { 164.0f32 } else { 124.0f32 }
+        if rx + sw <= vw {
+            g_panel(marrow.rect(rx, gy, sw, ph), "tc.ts.stats")
+            g_well(marrow.rect(rx + 5.0f32, gy + 6.0f32, sw - 10.0f32, ph - 12.0f32), 0x1E20_24FFu32)
+            if sc.has_preview_stats && sc.preview_tool_idx.to_u64() < cat.tools.len() {
+                let nm: str = tool_display_name(cat, sc.preview_tool_idx, sc.preview_td)
+                g_text("tc.ts.sn", nm, rx + 9.0f32, gy + 10.0f32, 0xFFFF_FFFFu32, true)
+                let lines: Vec<(str, u32)> = build_tool_tooltip(cat, sc.preview_tool_idx, sc.preview_td, true, false)
+                let li: u64 = 0u64
+                while li < lines.len() && li < 14u64 {
+                    g_text("tc.ts.sl.${li}", lines[li].0, rx + 9.0f32, gy + 23.0f32 + li.to_f32() * 10.0f32, lines[li].1, true)
+                    li += 1u64
+                }
+            } else {
+                g_text("tc.ts.sh", "Tool Stats", rx + 9.0f32, gy + 10.0f32, 0xFFCC_55FFu32, true)
+                let msg: str = if sc.station_msg.is_empty() { "Place parts to build, or a tool in center to repair, swap, or modify.".clone() } else { sc.station_msg.clone() }
+                g_draw_wrapped("tc.ts.sm", msg, rx + 9.0f32, gy + 24.0f32, sw - 18.0f32, 10u32, 0xCCCC_CCFFu32)
+            }
+        }
+    } else if kind == .ModifierWorktable {
+        g_draw_node_slot("tc.wt.0", marrow.rect(gx + 12.0f32, gy + 24.0f32, 18.0f32, 18.0f32), w.nodes[ni].items[0u64], cat, sid, ZONE_NODE, 0u16, mut out_pkt, mut hover)
+        g_draw_node_slot("tc.wt.1", marrow.rect(gx + 12.0f32, gy + 46.0f32, 18.0f32, 18.0f32), w.nodes[ni].items[1u64], cat, sid, ZONE_NODE, 1u16, mut out_pkt, mut hover)
+        g_draw_node_slot("tc.wt.2", marrow.rect(gx + 34.0f32, gy + 46.0f32, 18.0f32, 18.0f32), w.nodes[ni].items[2u64], cat, sid, ZONE_NODE, 2u16, mut out_pkt, mut hover)
+        g_well(marrow.rect(gx + 56.0f32, gy + 19.0f32, 112.0f32, 46.0f32), 0x1E20_24FFu32)
+        let ts: TcStack = w.nodes[ni].items[0u64]
+        let has_mod: bool = false
+        if !ts.is_empty() && (cat.tool_by_hash.lookup(ts.item_hash) is .Some(ti)) {
+            let td: ToolData = read_tool_meta(cat, ti, ts.meta_id)
+            let i: u64 = 0u64
+            while i < td.mod_count.to_u64() && i < 4u64 {
+                let me: ModEntry = td.mods[i]
+                if me.mod_idx.to_u64() < cat.modifiers.len() {
+                    let rr: marrow.Rect = marrow.rect(gx + 58.0f32, gy + 21.0f32 + i.to_f32() * 11.0f32, 108.0f32, 10.0f32)
+                    let sel: bool = sc.wt_mod_slot == i.to_u8()
+                    if sel { g_fill(rr, 0x3E44_52FFu32); has_mod = true }
+                    let dis: bool = (td.disabled_mask & (1u32 << i.to_u32())) != 0u32
+                    let dtag: str = if dis { " (off)" } else { "" }
+                    let lbl: str = "${cat.modifiers[me.mod_idx.to_u64()].name} ${roman_numeral(me.level)}${dtag}"
+                    g_text("tc.wt.m.${i}", lbl, rr.x + 2.0f32, rr.y + 1.0f32, rgb_to_rgba(cat.modifiers[me.mod_idx.to_u64()].color_rgb), true)
+                    let it: marrow.Interaction = marrow.Ui.sense_ex("tc.wt.mb.${i}", marrow.UiRole.Button, lbl, 0.0f32, sel, true, rr)
+                    if it.clicked { sc.wt_mod_slot = i.to_u8() }
+                }
+                i += 1u64
+            }
+        }
+        if g_btn("tc.wt.ext", "Extract", marrow.rect(gx + 8.0f32, gy + 67.0f32, 40.0f32, 14.0f32), has_mod) && out_pkt.is_none() {
+            out_pkt = .Some(.WorktableAct { session_id: sid, mode: 0u8, mod_slot: sc.wt_mod_slot })
+        }
+        if g_btn("tc.wt.rem", "Remove", marrow.rect(gx + 50.0f32, gy + 67.0f32, 40.0f32, 14.0f32), has_mod) && out_pkt.is_none() {
+            out_pkt = .Some(.WorktableAct { session_id: sid, mode: 1u8, mod_slot: sc.wt_mod_slot })
+        }
+        if g_btn("tc.wt.tog", "Toggle", marrow.rect(gx + 92.0f32, gy + 67.0f32, 38.0f32, 14.0f32), has_mod) && out_pkt.is_none() {
+            out_pkt = .Some(.WorktableAct { session_id: sid, mode: 2u8, mod_slot: sc.wt_mod_slot })
+        }
+        if g_btn("tc.wt.srt", "Up", marrow.rect(gx + 132.0f32, gy + 67.0f32, 36.0f32, 14.0f32), has_mod) && out_pkt.is_none() {
+            out_pkt = .Some(.WorktableAct { session_id: sid, mode: 3u8, mod_slot: sc.wt_mod_slot })
+        }
+    } else if kind == .TinkersChest || kind == .PartChest || kind == .CastChest {
+        let max_row: u32 = 4u32
+        if sc.scroll > max_row { sc.scroll = max_row }
+        let r: u64 = 0u64
+        while r < 4u64 {
+            let c: u64 = 0u64
+            while c < 8u64 {
+                let idx: u64 = (sc.scroll.to_u64() + r) * 8u64 + c
+                if idx < w.nodes[ni].items.len() {
+                    let sr: marrow.Rect = marrow.rect(gx + 7.0f32 + c.to_f32() * 18.0f32, gy + 16.0f32 + r.to_f32() * 17.0f32, 18.0f32, 17.0f32)
+                    g_draw_node_slot("tc.ch.${idx}", sr, w.nodes[ni].items[idx], cat, sid, ZONE_NODE, idx.to_u16(), mut out_pkt, mut hover)
+                }
+                c += 1u64
+            }
+            r += 1u64
+        }
+        if g_btn("tc.ch.up", "^", marrow.rect(gx + 153.0f32, gy + 16.0f32, 15.0f32, 16.0f32), sc.scroll > 0u32) { sc.scroll -= 1u32 }
+        if g_btn("tc.ch.dn", "v", marrow.rect(gx + 153.0f32, gy + 66.0f32, 15.0f32, 16.0f32), sc.scroll < max_row) { sc.scroll += 1u32 }
+    } else if kind == .Smeltery || kind == .Foundry {
+        if !w.nodes[ni].in_structure {
+            let why: str = match w.nodes[ni].mb_error {
+                1u8 => "Invalid floor (needs seared/scorched)",
+                2u8 => "Invalid wall block or gap",
+                3u8 => "Structure exceeds 14x14 interior",
+                4u8 => "Missing fuel tank in wall",
+                5u8 => "Foundry requires solid corners",
+                _   => "Multiblock not formed",
+            }
+            g_well(marrow.rect(gx + 10.0f32, gy + 24.0f32, 156.0f32, 48.0f32), 0x2B18_18FFu32)
+            g_text("tc.sm.err0", "Invalid Structure", gx + 18.0f32, gy + 34.0f32, 0xFF66_66FFu32, true)
+            g_draw_wrapped("tc.sm.err1", why, gx + 18.0f32, gy + 48.0f32, 140.0f32, 2u32, 0xFFCC_CCFFu32)
+        } else {
+            // Left: 3x3 scrollable melting slot grid with vertical heat bars!
+            let slen: u64 = w.nodes[ni].items.len()
+            let total_rows: u32 = ((slen + 2u64) / 3u64).to_u32()
+            let max_sc: u32 = if total_rows > 3u32 { total_rows - 3u32 } else { 0u32 }
+            if sc.scroll > max_sc { sc.scroll = max_sc }
+            let r: u64 = 0u64
+            while r < 3u64 {
+                let c: u64 = 0u64
+                while c < 3u64 {
+                    let idx: u64 = (sc.scroll.to_u64() + r) * 3u64 + c
+                    if idx < slen {
+                        let sx: f32 = gx + 8.0f32 + c.to_f32() * 22.0f32
+                        let sy: f32 = gy + 20.0f32 + r.to_f32() * 20.0f32
+                        g_draw_node_slot("tc.sm.s.${idx}", marrow.rect(sx + 3.0f32, sy, 18.0f32, 18.0f32), w.nodes[ni].items[idx], cat, sid, ZONE_NODE, idx.to_u16(), mut out_pkt, mut hover)
+                        // 2px vertical heat bar to the left of each slot
+                        g_fill(marrow.rect(sx, sy + 1.0f32, 2.0f32, 16.0f32), 0x2A2A_2AFFu32)
+                        if idx < w.nodes[ni].melt_need.len() && idx < w.nodes[ni].melt_prog.len() {
+                            let nd: i32 = w.nodes[ni].melt_need[idx]
+                            let pr: i32 = w.nodes[ni].melt_prog[idx]
+                            if nd == -1i32 {
+                                g_fill(marrow.rect(sx, sy + 1.0f32, 2.0f32, 16.0f32), 0xFF22_22FFu32)
+                            } else if nd > 0i32 && pr > 0i32 {
+                                let bh: f32 = std.num.clamp((pr.to_f32() / nd.to_f32()) * 16.0f32, 1.0f32, 16.0f32)
+                                g_fill(marrow.rect(sx, sy + 17.0f32 - bh, 2.0f32, bh), 0xFF99_11FFu32)
+                            }
+                        }
+                    }
+                    c += 1u64
+                }
+                r += 1u64
+            }
+            if max_sc > 0u32 {
+                if g_btn("tc.sm.up", "^", marrow.rect(gx + 75.0f32, gy + 20.0f32, 12.0f32, 14.0f32), sc.scroll > 0u32) { sc.scroll -= 1u32 }
+                if g_btn("tc.sm.dn", "v", marrow.rect(gx + 75.0f32, gy + 64.0f32, 12.0f32, 14.0f32), sc.scroll < max_sc) { sc.scroll += 1u32 }
+            }
+            // Center: stacked multi-fluid tank (click to move fluid to bottom!)
+            g_draw_fluid_tank("tc.sm.tk", marrow.rect(gx + 90.0f32, gy + 19.0f32, 54.0f32, 60.0f32), w.nodes[ni].tank, cat, cfg, true, sid, mut out_pkt, mut tip)
+            // Right: fuel gauge
+            g_draw_fuel_gauge(marrow.rect(gx + 150.0f32, gy + 19.0f32, 16.0f32, 60.0f32), w, cat, cfg, ni, mut tip)
+        }
+    } else if kind == .Melter {
+        let s: u64 = 0u64
+        while s < 3u64 {
+            let sx: f32 = gx + 20.0f32 + s.to_f32() * 22.0f32
+            let sy: f32 = gy + 38.0f32
+            g_draw_node_slot("tc.ml.${s}", marrow.rect(sx + 3.0f32, sy, 18.0f32, 18.0f32), w.nodes[ni].items[s], cat, sid, ZONE_NODE, s.to_u16(), mut out_pkt, mut hover)
+            g_fill(marrow.rect(sx, sy + 1.0f32, 2.0f32, 16.0f32), 0x2A2A_2AFFu32)
+            let nd: i32 = w.nodes[ni].melt_need[s]
+            let pr: i32 = w.nodes[ni].melt_prog[s]
+            if nd == -1i32 { g_fill(marrow.rect(sx, sy + 1.0f32, 2.0f32, 16.0f32), 0xFF22_22FFu32) }
+            else if nd > 0i32 && pr > 0i32 {
+                let bh: f32 = std.num.clamp((pr.to_f32() / nd.to_f32()) * 16.0f32, 1.0f32, 16.0f32)
+                g_fill(marrow.rect(sx, sy + 17.0f32 - bh, 2.0f32, bh), 0xFF99_11FFu32)
+            }
+            s += 1u64
+        }
+        if !w.nodes[ni].in_structure {
+            g_text("tc.ml.w", "Needs heater/tank below", gx + 12.0f32, gy + 62.0f32, 0x9922_22FFu32, false)
+        }
+        g_draw_fluid_tank("tc.ml.tk", marrow.rect(gx + 92.0f32, gy + 19.0f32, 50.0f32, 58.0f32), w.nodes[ni].tank, cat, cfg, false, sid, mut out_pkt, mut tip)
+        g_draw_fuel_gauge(marrow.rect(gx + 148.0f32, gy + 19.0f32, 16.0f32, 58.0f32), w, cat, cfg, ni, mut tip)
+    } else if kind == .Heater {
+        g_draw_node_slot("tc.ht.0", marrow.rect(gx + 79.0f32, gy + 44.0f32, 18.0f32, 18.0f32), w.nodes[ni].items[0u64], cat, sid, ZONE_NODE, 0u16, mut out_pkt, mut hover)
+        marrow.Ui.nine_slice(theme.SPR_FLAME_BG, marrow.rect(gx + 81.0f32, gy + 26.0f32, 14.0f32, 14.0f32), 1.0f32, false, 0xFFFF_FFFFu32)
+        if w.nodes[ni].fuel_ticks > 0i32 {
+            marrow.Ui.nine_slice(theme.SPR_FLAME_FILL, marrow.rect(gx + 81.0f32, gy + 26.0f32, 14.0f32, 14.0f32), 1.0f32, false, 0xFFFF_FFFFu32)
+        }
+        g_text("tc.ht.t", "800 C", gx + 104.0f32, gy + 49.0f32, 0x5555_55FFu32, false)
+    } else if kind == .Alloyer {
+        // 4 adjacent input tank gauges
+        let pos: BlockCoord = w.nodes[ni].pos
+        let d: u8 = 2u8
+        let idx: u32 = 0u32
+        while d <= 5u8 {
+            if w.find(pos.step(d)) is .Some(ai) {
+                if w.nodes[ai].tank.capacity > 0i64 {
+                    g_draw_fluid_tank("tc.al.i.${idx}", marrow.rect(gx + 10.0f32 + idx.to_f32() * 18.0f32, gy + 19.0f32, 15.0f32, 58.0f32), w.nodes[ai].tank, cat, cfg, false, sid, mut out_pkt, mut tip)
+                    idx += 1u32
+                }
+            }
+            d += 1u8
+        }
+        g_draw_arrow(gx + 84.0f32, gy + 40.0f32)
+        g_draw_fluid_tank("tc.al.o", marrow.rect(gx + 110.0f32, gy + 19.0f32, 34.0f32, 58.0f32), w.nodes[ni].tank, cat, cfg, false, sid, mut out_pkt, mut tip)
+        g_draw_fuel_gauge(marrow.rect(gx + 150.0f32, gy + 19.0f32, 16.0f32, 58.0f32), w, cat, cfg, ni, mut tip)
+    } else if kind == .Duct {
+        g_text("tc.dc.l", "Fluid Filter (bucket/can)", gx + 28.0f32, gy + 26.0f32, 0x5555_55FFu32, false)
+        g_draw_node_slot("tc.dc.0", marrow.rect(gx + 79.0f32, gy + 42.0f32, 18.0f32, 18.0f32), w.nodes[ni].items[0u64], cat, sid, ZONE_NODE, 0u16, mut out_pkt, mut hover)
+    }
+
+    // Player 36-slot inventory
+    g_draw_player_inv(gx, gy + 94.0f32, inv, cat, sid, mut out_pkt, mut hover)
+
+    // Carried cursor item (on top in Tooltip layer)
+    if !sc.carried.is_empty() {
+        let (mx, my) = marrow.Input.mouse_pos()
+        marrow.Ui.push_layer(marrow.UiLayer.Tooltip)
+        marrow.Ui.item("tc.carried", g_item_view(sc.carried, cat, true), marrow.rect(mx - 8.0f32, my - 8.0f32, 16.0f32, 16.0f32))
+        marrow.Ui.pop_layer()
+    } else if !tip.is_empty() {
+        g_draw_tooltip_box(tip, vw, vh)
+    } else if !hover.is_empty() {
+        g_draw_item_tooltip(hover, cat, cfg, vw, vh)
+    }
+
+    out_pkt
+}

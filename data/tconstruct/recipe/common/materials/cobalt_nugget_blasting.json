@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:blasting",
+  "ingredient": "tconstruct:cobalt_shard",
+  "result": {
+    "id": "tconstruct:cobalt_nugget"
+  },
+  "experience": 0.2,
+  "cookingtime": 50
+}

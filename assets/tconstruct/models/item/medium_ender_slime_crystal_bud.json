@@ -1,0 +1,6 @@
+{
+  "parent": "tconstruct:tbase/geode/medium_bud",
+  "textures": {
+    "layer0": "tconstruct:block/geode/ender/medium_bud"
+  }
+}

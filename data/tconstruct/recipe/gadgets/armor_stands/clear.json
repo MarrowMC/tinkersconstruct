@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SSS",
+    " S ",
+    "SBS"
+  ],
+  "key": {
+    "B": "tconstruct:clear_glass",
+    "S": "tconstruct:clear_glass_pane"
+  },
+  "result": {
+    "id": "tconstruct:clear_armor_stand"
+  }
+}

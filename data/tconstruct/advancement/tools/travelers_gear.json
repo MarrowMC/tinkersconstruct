@@ -1,0 +1,75 @@
+{
+  "display": {
+    "icon": {
+      "id": "tconstruct:travelers_helmet"
+    },
+    "title": {
+      "translate": "advancements.tconstruct.tools.travelers_gear.title"
+    },
+    "description": {
+      "translate": "advancements.tconstruct.tools.travelers_gear.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "crafted_boots": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:travelers_boots"
+          }
+        ]
+      }
+    },
+    "crafted_chestplate": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:travelers_chestplate"
+          }
+        ]
+      }
+    },
+    "crafted_helmet": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:travelers_helmet"
+          }
+        ]
+      }
+    },
+    "crafted_leggings": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:travelers_leggings"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "crafted_helmet"
+    ],
+    [
+      "crafted_chestplate"
+    ],
+    [
+      "crafted_leggings"
+    ],
+    [
+      "crafted_boots"
+    ]
+  ],
+  "sends_telemetry_event": false,
+  "parent": "tconstruct:tools/tinker_station"
+}

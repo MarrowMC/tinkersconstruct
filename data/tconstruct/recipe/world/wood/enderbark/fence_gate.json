@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "#W#",
+    "#W#"
+  ],
+  "key": {
+    "#": "minecraft:stick",
+    "W": "tconstruct:enderbark_planks"
+  },
+  "result": {
+    "id": "tconstruct:enderbark_fence_gate"
+  },
+  "group": "wooden_fence_gate"
+}

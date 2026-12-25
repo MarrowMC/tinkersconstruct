@@ -1,0 +1,17 @@
+{
+  "type": "marrow:custom_crafting",
+  "category": "misc",
+  "pattern": [
+    "sss",
+    "r r",
+    "r r"
+  ],
+  "key": {
+    "r": "#tconstruct:workstation_rock",
+    "s": "#tconstruct:seared_blocks"
+  },
+  "result": {
+    "id": "tconstruct:modifier_worktable"
+  },
+  "id": "tconstruct:tables/modifier_worktable"
+}

@@ -1,0 +1,22 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:logs",
+    "#minecraft:mineable/shovel",
+    "minecraft:azalea",
+    "minecraft:bamboo",
+    "minecraft:bee_nest",
+    "minecraft:beehive",
+    "minecraft:brown_mushroom_block",
+    "minecraft:carved_pumpkin",
+    "minecraft:chorus_flower",
+    "minecraft:chorus_plant",
+    "minecraft:cocoa",
+    "minecraft:glow_lichen",
+    "minecraft:jack_o_lantern",
+    "minecraft:mushroom_stem",
+    "minecraft:pumpkin",
+    "minecraft:red_mushroom_block",
+    "minecraft:vine"
+  ]
+}

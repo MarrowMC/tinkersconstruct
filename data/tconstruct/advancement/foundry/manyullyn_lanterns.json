@@ -1,0 +1,47 @@
+{
+  "display": {
+    "icon": {
+      "id": "tconstruct:scorched_lantern"
+    },
+    "title": {
+      "translate": "advancements.tconstruct.foundry.manyullyn_lanterns.title"
+    },
+    "description": {
+      "translate": "advancements.tconstruct.foundry.manyullyn_lanterns.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "scorched_lantern": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:scorched_lantern"
+          }
+        ]
+      }
+    },
+    "seared_lantern": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:seared_lantern"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "seared_lantern",
+      "scorched_lantern"
+    ]
+  ],
+  "sends_telemetry_event": false,
+  "parent": "tconstruct:foundry/structure"
+}

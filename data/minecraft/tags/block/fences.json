@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:blazewood_fence",
+    "tconstruct:nahuatl_fence",
+    "tconstruct:scorched_bricks_fence"
+  ]
+}

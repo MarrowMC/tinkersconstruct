@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:blood_earth_slime_grass",
+    "tconstruct:earth_earth_slime_grass",
+    "tconstruct:earth_enderbark_roots",
+    "tconstruct:earth_slime_dirt",
+    "tconstruct:ender_earth_slime_grass",
+    "tconstruct:ichor_earth_slime_grass",
+    "tconstruct:sky_earth_slime_grass"
+  ]
+}

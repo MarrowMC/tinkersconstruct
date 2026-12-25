@@ -1,0 +1,336 @@
+namespace tinkersconstruct
+
+// Deterministic `HOOK_CHUNK_GEN` world generator for Tinkers' Construct:
+// - Nether `cobalt_ore` veins (Y 8..=112, replacing `minecraft:netherrack`)
+// - Slime geodes (`earth` Overworld underground, `sky` Overworld high, `ichor` Nether, `ender` End)
+// - Floating/surface Slime Islands (`sky_slime_island` Overworld, `blood_island` Nether, `end_slime_island` End)
+// - `grow_slime_tree` for bonemealed and random-ticked slime saplings/fungi!
+// Every placed mod block uses `marrow.mod_block_state(def_idx)` or resolved `block_state_id`.
+
+/// Cached block state IDs for worldgen and slime-tree growth.
+@derive(Copy, Eq)
+pub struct TcWgCache {
+    /// True once initialized.
+    pub ready: bool
+    /// `minecraft:netherrack`.
+    pub netherrack: u32
+    /// `minecraft:stone`.
+    pub stone: u32
+    /// `minecraft:deepslate`.
+    pub deepslate: u32
+    /// `minecraft:end_stone`.
+    pub end_stone: u32
+    /// `minecraft:calcite`.
+    pub calcite: u32
+    /// `tconstruct:cobalt_ore`.
+    pub cobalt_ore: u32
+    /// `tconstruct:earth_slime_crystal_block`.
+    pub earth_crys: u32
+    /// `tconstruct:budding_earth_slime_crystal`.
+    pub earth_bud: u32
+    /// `tconstruct:sky_slime_crystal_block`.
+    pub sky_crys: u32
+    /// `tconstruct:budding_sky_slime_crystal`.
+    pub sky_bud: u32
+    /// `tconstruct:ichor_slime_crystal_block`.
+    pub ichor_crys: u32
+    /// `tconstruct:budding_ichor_slime_crystal`.
+    pub ichor_bud: u32
+    /// `tconstruct:ender_slime_crystal_block`.
+    pub ender_crys: u32
+    /// `tconstruct:budding_ender_slime_crystal`.
+    pub ender_bud: u32
+    /// `tconstruct:sky_slime_dirt`.
+    pub sky_dirt: u32
+    /// `tconstruct:sky_sky_slime_grass`.
+    pub sky_grass: u32
+    /// `tconstruct:sky_congealed_slime`.
+    pub sky_cong: u32
+    /// `tconstruct:sky_slime_fluid`.
+    pub sky_fluid: u32
+    /// `tconstruct:sky_slime_fern`.
+    pub sky_fern: u32
+    /// `tconstruct:skyroot_log`.
+    pub sky_log: u32
+    /// `tconstruct:sky_slime_leaves`.
+    pub sky_leaves: u32
+    /// `tconstruct:greenheart_log`.
+    pub earth_log: u32
+    /// `tconstruct:earth_slime_leaves`.
+    pub earth_leaves: u32
+    /// `tconstruct:bloodshroom_log`.
+    pub blood_log: u32
+    /// `tconstruct:blood_slime_leaves`.
+    pub blood_leaves: u32
+    /// `tconstruct:ichor_slime_leaves`.
+    pub ichor_leaves: u32
+    /// `tconstruct:enderbark_log`.
+    pub ender_log: u32
+    /// `tconstruct:ender_slime_leaves`.
+    pub ender_leaves: u32
+    /// `tconstruct:ender_slime_dirt`.
+    pub ender_dirt: u32
+    /// `tconstruct:ender_ender_slime_grass`.
+    pub ender_grass: u32
+    /// `tconstruct:ender_congealed_slime`.
+    pub ender_cong: u32
+    /// `tconstruct:ender_slime_fluid`.
+    pub ender_fluid: u32
+    /// `tconstruct:ichor_slime_dirt`.
+    pub ichor_dirt: u32
+    /// `tconstruct:blood_ichor_slime_grass`.
+    pub blood_grass: u32
+    /// `tconstruct:ichor_congealed_slime`.
+    pub ichor_cong: u32
+    /// `tconstruct:magma_fluid`.
+    pub magma_fluid: u32
+}
+
+/// Returns an uninitialized `TcWgCache`.
+@budget(max_heap_allocs: 0)
+pub fn TcWgCache.empty() -> TcWgCache {
+    TcWgCache {
+        ready: false,
+        netherrack: 0u32, stone: 0u32, deepslate: 0u32, end_stone: 0u32, calcite: 0u32,
+        cobalt_ore: 0u32,
+        earth_crys: 0u32, earth_bud: 0u32, sky_crys: 0u32, sky_bud: 0u32,
+        ichor_crys: 0u32, ichor_bud: 0u32, ender_crys: 0u32, ender_bud: 0u32,
+        sky_dirt: 0u32, sky_grass: 0u32, sky_cong: 0u32, sky_fluid: 0u32, sky_fern: 0u32,
+        sky_log: 0u32, sky_leaves: 0u32, earth_log: 0u32, earth_leaves: 0u32,
+        blood_log: 0u32, blood_leaves: 0u32, ichor_leaves: 0u32,
+        ender_log: 0u32, ender_leaves: 0u32, ender_dirt: 0u32, ender_grass: 0u32,
+        ender_cong: 0u32, ender_fluid: 0u32, ichor_dirt: 0u32, blood_grass: 0u32,
+        ichor_cong: 0u32, magma_fluid: 0u32,
+    }
+}
+
+priv fn wg_mod(path: str) -> u32 needs { marrow.Data, marrow.WorldRead } {
+    if marrow.Data.find_def_id(content.TBL_BLOCK.to_u8(), tc_hash(path)) is .Some(idx) {
+        return marrow.mod_block_state(idx)
+    }
+    marrow.WorldRead.block_state_id("tconstruct:${path}") ?? 0u32
+}
+
+priv fn wg_mc(name: str) -> u32 needs { marrow.WorldRead } {
+    marrow.WorldRead.block_state_id(name) ?? 0u32
+}
+
+/// Populates `TcWgCache` once per world load.
+pub fn wg_ensure(mut c: TcWgCache) needs { marrow.WorldRead, marrow.Data } {
+    if c.ready { return }
+    c.netherrack = wg_mc("minecraft:netherrack")
+    c.stone = wg_mc("minecraft:stone")
+    c.deepslate = wg_mc("minecraft:deepslate[axis=y]")
+    c.end_stone = wg_mc("minecraft:end_stone")
+    c.calcite = wg_mc("minecraft:calcite")
+    c.cobalt_ore = wg_mod("cobalt_ore")
+    c.earth_crys = wg_mod("earth_slime_crystal_block")
+    c.earth_bud = wg_mod("budding_earth_slime_crystal")
+    c.sky_crys = wg_mod("sky_slime_crystal_block")
+    c.sky_bud = wg_mod("budding_sky_slime_crystal")
+    c.ichor_crys = wg_mod("ichor_slime_crystal_block")
+    c.ichor_bud = wg_mod("budding_ichor_slime_crystal")
+    c.ender_crys = wg_mod("ender_slime_crystal_block")
+    c.ender_bud = wg_mod("budding_ender_slime_crystal")
+    c.sky_dirt = wg_mod("sky_slime_dirt")
+    c.sky_grass = wg_mod("sky_sky_slime_grass")
+    c.sky_cong = wg_mod("sky_congealed_slime")
+    c.sky_fluid = wg_mod("sky_slime_fluid")
+    c.sky_fern = wg_mod("sky_slime_fern")
+    c.sky_log = wg_mod("skyroot_log")
+    c.sky_leaves = wg_mod("sky_slime_leaves")
+    c.earth_log = wg_mod("greenheart_log")
+    c.earth_leaves = wg_mod("earth_slime_leaves")
+    c.blood_log = wg_mod("bloodshroom_log")
+    c.blood_leaves = wg_mod("blood_slime_leaves")
+    c.ichor_leaves = wg_mod("ichor_slime_leaves")
+    c.ender_log = wg_mod("enderbark_log")
+    c.ender_leaves = wg_mod("ender_slime_leaves")
+    c.ender_dirt = wg_mod("ender_slime_dirt")
+    c.ender_grass = wg_mod("ender_ender_slime_grass")
+    c.ender_cong = wg_mod("ender_congealed_slime")
+    c.ender_fluid = wg_mod("ender_slime_fluid")
+    c.ichor_dirt = wg_mod("ichor_slime_dirt")
+    c.blood_grass = wg_mod("blood_ichor_slime_grass")
+    c.ichor_cong = wg_mod("ichor_congealed_slime")
+    c.magma_fluid = wg_mod("magma_fluid")
+    c.ready = true
+}
+
+/// Grows a slime tree or fungus (`kind`: `0=earth, 1=sky, 2=blood, 3=ichor, 4=ender`) at `(dim, x, y, z)`.
+pub fn grow_slime_tree(c: TcWgCache, dim: i32, x: i32, y: i32, z: i32, kind: u8, mut rng: u64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let (log_s, leaf_s) = match kind {
+        0u8 => (c.earth_log, c.earth_leaves),
+        1u8 => (c.sky_log, c.sky_leaves),
+        2u8 => (c.blood_log, c.blood_leaves),
+        3u8 => (c.blood_log, c.ichor_leaves),
+        _ => (c.ender_log, c.ender_leaves),
+    }
+    if log_s == 0u32 || leaf_s == 0u32 { return false }
+    let h: i32 = 5i32 + (rng_next(mut rng) % 3u64).to_i32()
+    // Check vertical clearance
+    let dy: i32 = 1i32
+    while dy <= h + 1i32 {
+        if marrow.WorldRead.get_block(dim, x, y + dy, z) != 0u32 { return false }
+        dy += 1i32
+    }
+    // Trunk
+    dy = 0i32
+    while dy < h {
+        marrow.WorldWrite.set_block(dim, x, y + dy, z, log_s)
+        dy += 1i32
+    }
+    // Rounded slime canopy
+    let cy: i32 = h - 2i32
+    while cy <= h + 1i32 {
+        let rad: i32 = if cy == h + 1i32 { 1i32 } else { 2i32 }
+        let dx: i32 = -rad
+        while dx <= rad {
+            let dz: i32 = -rad
+            while dz <= rad {
+                let d2: i32 = dx * dx + dz * dz
+                if d2 <= rad * rad + (if cy == h { 1i32 } else { 0i32 }) && !(dx == 0i32 && dz == 0i32 && cy < h) {
+                    if marrow.WorldRead.get_block(dim, x + dx, y + cy, z + dz) == 0u32 {
+                        marrow.WorldWrite.set_block(dim, x + dx, y + cy, z + dz, leaf_s)
+                    }
+                }
+                dz += 1i32
+            }
+            dx += 1i32
+        }
+        cy += 1i32
+    }
+    true
+}
+
+priv fn place_geode(dim: i32, cx: i32, cy: i32, cz: i32, outer: u32, crys: u32, bud: u32, mut rng: u64) needs { marrow.WorldWrite } {
+    if crys == 0u32 { return }
+    let dx: i32 = -4i32
+    while dx <= 4i32 {
+        let dy: i32 = -4i32
+        while dy <= 4i32 {
+            let dz: i32 = -4i32
+            while dz <= 4i32 {
+                let d2: i32 = dx * dx + dy * dy + dz * dz
+                if d2 <= 5i32 {
+                    marrow.WorldWrite.set_block(dim, cx + dx, cy + dy, cz + dz, 0u32)
+                } else if d2 <= 11i32 {
+                    let s: u32 = if bud != 0u32 && (rng_next(mut rng) % 10u64 == 0u64) { bud } else { crys }
+                    marrow.WorldWrite.set_block(dim, cx + dx, cy + dy, cz + dz, s)
+                } else if d2 <= 17i32 && outer != 0u32 {
+                    marrow.WorldWrite.set_block(dim, cx + dx, cy + dy, cz + dz, outer)
+                }
+                dz += 1i32
+            }
+            dy += 1i32
+        }
+        dx += 1i32
+    }
+}
+
+priv fn place_slime_island(c: TcWgCache, dim: i32, cx: i32, cy: i32, cz: i32, dirt: u32, grass: u32, cong: u32, fluid: u32, tree_kind: u8, mut rng: u64) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if dirt == 0u32 || grass == 0u32 { return }
+    let dx: i32 = -6i32
+    while dx <= 6i32 {
+        let dz: i32 = -6i32
+        while dz <= 6i32 {
+            let d2: i32 = dx * dx + dz * dz
+            if d2 <= 36i32 {
+                let depth: i32 = 1i32 + (36i32 - d2) / 9i32
+                let dy: i32 = 1i32
+                while dy <= depth {
+                    let s: u32 = if dy == depth && cong != 0u32 { cong } else { dirt }
+                    marrow.WorldWrite.set_block(dim, cx + dx, cy - dy, cz + dz, s)
+                    dy += 1i32
+                }
+                if d2 <= 4i32 && fluid != 0u32 {
+                    marrow.WorldWrite.set_block(dim, cx + dx, cy, cz + dz, fluid)
+                } else {
+                    marrow.WorldWrite.set_block(dim, cx + dx, cy, cz + dz, grass)
+                }
+            }
+            dz += 1i32
+        }
+        dx += 1i32
+    }
+    let _ = grow_slime_tree(c, dim, cx + 4i32, cy + 1i32, cz, tree_kind, mut rng)
+    let _ = grow_slime_tree(c, dim, cx - 3i32, cy + 1i32, cz + 3i32, tree_kind, mut rng)
+}
+
+/// Runs deterministic Tinkers' Construct generation for chunk `(dim, cx, cz)`.
+pub fn wg_generate_chunk(mut c: TcWgCache, cfg: TcConfig, world_seed: u64, dim: i32, cx: i32, cz: i32) needs { marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    wg_ensure(mut c)
+    let bx: i32 = cx * 16i32
+    let bz: i32 = cz * 16i32
+    let rng: u64 = chunk_seed(world_seed, dim, cx, cz, 0x7463_6F6E_5747u64)
+
+    // 1. Nether: cobalt_ore (8 veins of size 5, Y 8..=112)
+    if dim == -1i32 && cfg.gen_cobalt_ore && c.cobalt_ore != 0u32 && c.netherrack != 0u32 {
+        let v: u32 = 0u32
+        while v < 8u32 {
+            let px: i32 = bx + (rng_next(mut rng) % 16u64).to_i32()
+            let py: i32 = 8i32 + (rng_next(mut rng) % 104u64).to_i32()
+            let pz: i32 = bz + (rng_next(mut rng) % 16u64).to_i32()
+            let st: u32 = 0u32
+            while st < 5u32 {
+                if px >= bx && px < bx + 16i32 && pz >= bz && pz < bz + 16i32 && py >= 4i32 && py <= 120i32 {
+                    if marrow.WorldRead.get_block(dim, px, py, pz) == c.netherrack {
+                        marrow.WorldWrite.set_block(dim, px, py, pz, c.cobalt_ore)
+                    }
+                }
+                let r: u64 = rng_next(mut rng) % 6u64
+                if r == 0u64 { px += 1i32 } else if r == 1u64 { px -= 1i32 }
+                else if r == 2u64 { py += 1i32 } else if r == 3u64 { py -= 1i32 }
+                else if r == 4u64 { pz += 1i32 } else { pz -= 1i32 }
+                st += 1u32
+            }
+            v += 1u32
+        }
+    }
+
+    // 2. Slime geodes (1 in 96 chunks, centered safely inside chunk at +8,+8)
+    if cfg.gen_slime_geodes && (rng_next(mut rng) % 96u64 == 0u64) {
+        if dim == 0i32 {
+            let gy: i32 = -32i32 + (rng_next(mut rng) % 48u64).to_i32()
+            let cur: u32 = marrow.WorldRead.get_block(dim, bx + 8i32, gy, bz + 8i32)
+            if cur != 0u32 && (cur == c.stone || cur == c.deepslate) {
+                if (rng_next(mut rng) & 1u64) == 0u64 {
+                    place_geode(dim, bx + 8i32, gy, bz + 8i32, c.calcite, c.earth_crys, c.earth_bud, mut rng)
+                } else {
+                    place_geode(dim, bx + 8i32, gy, bz + 8i32, c.calcite, c.sky_crys, c.sky_bud, mut rng)
+                }
+            }
+        } else if dim == -1i32 {
+            let gy: i32 = 24i32 + (rng_next(mut rng) % 64u64).to_i32()
+            if marrow.WorldRead.get_block(dim, bx + 8i32, gy, bz + 8i32) == c.netherrack {
+                place_geode(dim, bx + 8i32, gy, bz + 8i32, c.ichor_dirt, c.ichor_crys, c.ichor_bud, mut rng)
+            }
+        } else if dim == 1i32 {
+            let gy: i32 = 28i32 + (rng_next(mut rng) % 24u64).to_i32()
+            if marrow.WorldRead.get_block(dim, bx + 8i32, gy, bz + 8i32) == c.end_stone {
+                place_geode(dim, bx + 8i32, gy, bz + 8i32, c.ender_dirt, c.ender_crys, c.ender_bud, mut rng)
+            }
+        }
+    }
+
+    // 3. Slime islands (rare: 1 in 256 chunks, away from spawn origin)
+    let far: bool = cx > 4i32 || cx < -4i32 || cz > 4i32 || cz < -4i32
+    if cfg.gen_slime_islands && far && (rng_next(mut rng) % 256u64 == 0u64) {
+        if dim == 0i32 {
+            let iy: i32 = 128i32 + (rng_next(mut rng) % 32u64).to_i32()
+            if marrow.WorldRead.get_block(dim, bx + 8i32, iy, bz + 8i32) == 0u32 {
+                place_slime_island(c, dim, bx + 8i32, iy, bz + 8i32, c.sky_dirt, c.sky_grass, c.sky_cong, c.sky_fluid, 1u8, mut rng)
+            }
+        } else if dim == -1i32 {
+            let iy: i32 = 34i32
+            if marrow.WorldRead.get_block(dim, bx + 8i32, iy + 4i32, bz + 8i32) == 0u32 {
+                place_slime_island(c, dim, bx + 8i32, iy, bz + 8i32, c.ichor_dirt, c.blood_grass, c.ichor_cong, c.magma_fluid, 2u8, mut rng)
+            }
+        } else if dim == 1i32 {
+            let iy: i32 = 88i32 + (rng_next(mut rng) % 24u64).to_i32()
+            if marrow.WorldRead.get_block(dim, bx + 8i32, iy, bz + 8i32) == 0u32 {
+                place_slime_island(c, dim, bx + 8i32, iy, bz + 8i32, c.ender_dirt, c.ender_grass, c.ender_cong, c.ender_fluid, 4u8, mut rng)
+            }
+        }
+    }
+}

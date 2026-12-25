@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:modifiable/ammo/thrown",
+    "minecraft:egg",
+    "minecraft:ender_eye",
+    "minecraft:ender_pearl",
+    "minecraft:experience_bottle",
+    "minecraft:firework_rocket",
+    "minecraft:lingering_potion",
+    "minecraft:snowball",
+    "minecraft:splash_potion",
+    "tconstruct:efln_ball",
+    "tconstruct:flint_shuriken",
+    "tconstruct:glow_ball",
+    "tconstruct:quartz_shuriken"
+  ]
+}

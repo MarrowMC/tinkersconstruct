@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " e ",
+    "eMe",
+    " e "
+  ],
+  "key": {
+    "M": "tconstruct:obsidian_pane",
+    "e": "#c:nuggets/manyullyn"
+  },
+  "result": {
+    "id": "tconstruct:manyullyn_item_frame"
+  },
+  "group": "tconstruct:fancy_item_frame"
+}

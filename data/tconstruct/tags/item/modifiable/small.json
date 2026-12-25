@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:dagger",
+    "tconstruct:flint_and_brick",
+    "tconstruct:hand_axe",
+    "tconstruct:kama",
+    "tconstruct:mattock",
+    "tconstruct:pickadze",
+    "tconstruct:pickaxe",
+    "tconstruct:sword"
+  ]
+}

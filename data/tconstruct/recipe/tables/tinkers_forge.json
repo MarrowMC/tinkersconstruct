@@ -1,0 +1,18 @@
+{
+  "type": "marrow:custom_crafting",
+  "category": "misc",
+  "pattern": [
+    "sss",
+    "mtm",
+    "m m"
+  ],
+  "key": {
+    "m": "#tconstruct:anvil_metal",
+    "s": "#tconstruct:seared_blocks",
+    "t": "tconstruct:tinker_station"
+  },
+  "result": {
+    "id": "tconstruct:tinkers_anvil"
+  },
+  "id": "tconstruct:tables/tinkers_forge"
+}

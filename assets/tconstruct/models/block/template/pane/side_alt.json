@@ -1,0 +1,70 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "#pane"
+  },
+  "elements": [
+    {
+      "from": [
+        7,
+        0,
+        9
+      ],
+      "to": [
+        9,
+        16,
+        16
+      ],
+      "faces": {
+        "down": {
+          "texture": "#edge",
+          "uv": [
+            7,
+            0,
+            9,
+            7
+          ],
+          "cullface": "down"
+        },
+        "up": {
+          "texture": "#edge",
+          "uv": [
+            7,
+            0,
+            9,
+            7
+          ],
+          "cullface": "up"
+        },
+        "south": {
+          "texture": "#edge",
+          "uv": [
+            7,
+            0,
+            9,
+            16
+          ],
+          "cullface": "south"
+        },
+        "west": {
+          "texture": "#pane",
+          "uv": [
+            7,
+            0,
+            0,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#pane",
+          "uv": [
+            0,
+            0,
+            7,
+            16
+          ]
+        }
+      }
+    }
+  ]
+}

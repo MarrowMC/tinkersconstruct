@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "tconstruct:cobalt_block"
+  ],
+  "result": {
+    "id": "tconstruct:cobalt_ingot",
+    "count": 9
+  },
+  "group": "tconstruct:cobalt_ingot"
+}

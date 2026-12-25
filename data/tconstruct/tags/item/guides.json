@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:encyclopedia",
+    "tconstruct:fantastic_foundry",
+    "tconstruct:materials_and_you",
+    "tconstruct:mighty_smelting",
+    "tconstruct:puny_smelting",
+    "tconstruct:tinkers_gadgetry"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "tconstruct:hepatizon_ingot"
+  ],
+  "result": {
+    "id": "tconstruct:hepatizon_nugget",
+    "count": 9
+  },
+  "group": "tconstruct:hepatizon_nugget"
+}

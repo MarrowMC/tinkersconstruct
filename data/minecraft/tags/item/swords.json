@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:cleaver",
+    "tconstruct:dagger",
+    "tconstruct:swasher",
+    "tconstruct:sword"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:broad_axe",
+    "tconstruct:excavator",
+    "tconstruct:hand_axe",
+    "tconstruct:kama",
+    "tconstruct:mattock",
+    "tconstruct:melting_pan",
+    "tconstruct:minotaur_axe",
+    "tconstruct:pickadze",
+    "tconstruct:pickaxe",
+    "tconstruct:scythe",
+    "tconstruct:sledge_hammer",
+    "tconstruct:vein_hammer",
+    "tconstruct:war_pick"
+  ]
+}

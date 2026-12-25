@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "B  ",
+    "BB ",
+    "BBB"
+  ],
+  "key": {
+    "B": "tconstruct:scorched_bricks"
+  },
+  "result": {
+    "id": "tconstruct:scorched_bricks_stairs",
+    "count": 4
+  },
+  "group": "tconstruct:scorched_bricks_stairs"
+}

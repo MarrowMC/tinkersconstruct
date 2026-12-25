@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "#",
+    "P"
+  ],
+  "key": {
+    "#": "#c:slime_balls",
+    "P": "minecraft:piston"
+  },
+  "result": {
+    "id": "minecraft:sticky_piston"
+  }
+}

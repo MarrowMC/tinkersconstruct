@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    " b ",
+    "bGb",
+    " b "
+  ],
+  "key": {
+    "G": "#c:glass_blocks/tinted",
+    "b": "tconstruct:scorched_brick"
+  },
+  "result": {
+    "id": "tconstruct:scorched_tinted_glass"
+  }
+}

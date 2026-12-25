@@ -1,0 +1,1 @@
+{"parent":"minecraft:item/generated","textures":{"layer0":"tconstruct:item/tool/longbow/limb_bottom_tconstruct_cinderslime"},"display":{"gui":{"translation":[5,-2,0]},"fixed":{"translation":[5,-2,0]},"ground":{"translation":[1.25,1.5,0],"scale":[0.5,0.5,0.5]}}}

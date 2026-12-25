@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "##"
+  ],
+  "key": {
+    "#": "tconstruct:bloodshroom_planks"
+  },
+  "result": {
+    "id": "tconstruct:bloodshroom_pressure_plate"
+  },
+  "group": "wooden_pressure_plate"
+}

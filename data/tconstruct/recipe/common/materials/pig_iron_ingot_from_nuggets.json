@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "###",
+    "#*#",
+    "###"
+  ],
+  "key": {
+    "#": "#c:nuggets/pig_iron",
+    "*": "tconstruct:pig_iron_nugget"
+  },
+  "result": {
+    "id": "tconstruct:pig_iron_ingot"
+  },
+  "group": "tconstruct:pig_iron_ingot"
+}

@@ -1,0 +1,42 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "#top"
+  },
+  "elements": [
+    {
+      "from": [
+        2,
+        2,
+        15.95
+      ],
+      "to": [
+        14,
+        14,
+        16
+      ],
+      "shade": false,
+      "faces": {
+        "north": {
+          "texture": "#side",
+          "uv": [
+            2,
+            2,
+            14,
+            14
+          ]
+        },
+        "south": {
+          "texture": "#side",
+          "uv": [
+            14,
+            2,
+            2,
+            14
+          ],
+          "cullface": "south"
+        }
+      }
+    }
+  ]
+}

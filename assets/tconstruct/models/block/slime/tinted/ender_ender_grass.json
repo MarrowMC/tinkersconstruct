@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "particle": "tconstruct:block/slime/dirt/ender",
+    "bottom": "tconstruct:block/slime/dirt/ender",
+    "top": "tconstruct:block/slime/tinted/ender_grass_top",
+    "side": "tconstruct:block/slime/tinted/ender_ender_grass_side"
+  }
+}

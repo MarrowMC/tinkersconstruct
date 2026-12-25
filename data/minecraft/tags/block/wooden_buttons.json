@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:bloodshroom_button",
+    "tconstruct:enderbark_button",
+    "tconstruct:greenheart_button",
+    "tconstruct:skyroot_button"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "model": {
+    "type": "marrow:retextured",
+    "model": "tconstruct:block/table/crafting_station",
+    "tint_slots": {
+      "leg": 0
+    },
+    "allow_translucent": false
+  }
+}

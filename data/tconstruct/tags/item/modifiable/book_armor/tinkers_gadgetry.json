@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:slime_boots",
+    "tconstruct:slime_helmet",
+    "tconstruct:slime_leggings",
+    "tconstruct:slime_wings",
+    "tconstruct:slimy_chestplate"
+  ]
+}

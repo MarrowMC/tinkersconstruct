@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " p ",
+    "lCl",
+    "lwl"
+  ],
+  "key": {
+    "C": "#c:chests/wooden",
+    "l": "#c:gems/lapis",
+    "p": "tconstruct:pattern",
+    "w": "#minecraft:planks"
+  },
+  "result": {
+    "id": "tconstruct:tinkers_chest"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:bloodshroom_door",
+    "tconstruct:enderbark_door",
+    "tconstruct:greenheart_door",
+    "tconstruct:skyroot_door"
+  ]
+}

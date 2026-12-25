@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    " b ",
+    "bGb",
+    " b "
+  ],
+  "key": {
+    "G": "#c:glass_blocks/tinted",
+    "b": "tconstruct:seared_brick"
+  },
+  "result": {
+    "id": "tconstruct:seared_tinted_glass"
+  }
+}

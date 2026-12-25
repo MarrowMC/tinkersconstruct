@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:scorched_tanks",
+    "#tconstruct:seared_tanks",
+    "tconstruct:scorched_alloyer",
+    "tconstruct:seared_melter"
+  ]
+}

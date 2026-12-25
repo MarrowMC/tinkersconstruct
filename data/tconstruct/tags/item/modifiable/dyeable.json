@@ -1,0 +1,24 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:arrow",
+    "tconstruct:earth_staff",
+    "tconstruct:ender_staff",
+    "tconstruct:ichor_staff",
+    "tconstruct:plate_boots",
+    "tconstruct:plate_chestplate",
+    "tconstruct:plate_helmet",
+    "tconstruct:plate_leggings",
+    "tconstruct:sky_staff",
+    "tconstruct:slime_boots",
+    "tconstruct:slime_helmet",
+    "tconstruct:slime_leggings",
+    "tconstruct:slime_wings",
+    "tconstruct:slimy_chestplate",
+    "tconstruct:travelers_boots",
+    "tconstruct:travelers_chestplate",
+    "tconstruct:travelers_helmet",
+    "tconstruct:travelers_leggings",
+    "tconstruct:travelers_shield"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "replace": false,
+  "values": [
+    "#c:andesite",
+    "#c:basalt",
+    "#c:blackstone",
+    "#c:deepslate",
+    "#c:diorite",
+    "#c:granite",
+    "#c:normal_stone",
+    "minecraft:calcite",
+    "minecraft:dripstone_block",
+    "minecraft:tuff"
+  ]
+}

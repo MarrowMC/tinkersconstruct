@@ -1,0 +1,31 @@
+{
+  "model": {
+    "type": "minecraft:condition",
+    "property": "minecraft:custom_model_data",
+    "index": 0,
+    "on_false": {
+      "type": "minecraft:model",
+      "model": "tconstruct:item/copper_can"
+    },
+    "on_true": {
+      "type": "minecraft:composite",
+      "models": [
+        {
+          "type": "minecraft:model",
+          "model": "tconstruct:item/copper_can"
+        },
+        {
+          "type": "minecraft:model",
+          "model": "tconstruct:tpart/copper_can_filled",
+          "tints": [
+            {
+              "type": "minecraft:custom_model_data",
+              "index": 0,
+              "default": -2594784
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

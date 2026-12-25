@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "BGB",
+    "CGC",
+    "BGB"
+  ],
+  "key": {
+    "B": "tconstruct:seared_brick",
+    "C": "#c:ingots/copper",
+    "G": "#c:glass_blocks"
+  },
+  "result": {
+    "id": "tconstruct:seared_casting_tank"
+  }
+}

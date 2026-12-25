@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "tconstruct:fake_storage_block"
+        }
+      ]
+    }
+  ],
+  "random_sequence": "tconstruct:blocks/fake_storage_block"
+}

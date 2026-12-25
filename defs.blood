@@ -1,0 +1,716 @@
+namespace tinkersconstruct
+
+// Declarative `MCNT` v1 content registration for Tinkers' Construct:
+// - 72 fluids (`TBL_FLUID` + `MFLX`, 70 placeable + 2 unplaceable)
+// - 427 blocks (357 non-fluid + 70 paired `*_fluid` `LiquidBlock`s, all 15 `BlockBase`s, `MBLX`, `MSH2`)
+// - 668 items (`MITX`, `MITD` durability/overslime/fluid bars, `MSEG` spawn eggs)
+// - 7 entities (3 slime mobs with `ENT_MOB_RENDERER`, 4 thrown items with `ENT_BASE_THROWN_ITEM`)
+// - 25 mob effects, 30 sound events, 7 particles, 2 keybinds, 7 creative tabs
+// Exports `build_tinkersconstruct_mcnt_clot()` for `marrow fuse`.
+
+/// Total registered entity count.
+pub const TC_ENTITY_COUNT: u32 = 7u32
+/// Total registered mob effect count.
+pub const TC_EFFECT_COUNT: u32 = 25u32
+/// Total registered particle count.
+pub const TC_PARTICLE_COUNT: u32 = 7u32
+/// Total registered keybind count.
+pub const TC_KEYBIND_COUNT: u32 = 2u32
+/// Total registered creative tab count.
+pub const TC_TAB_COUNT: u32 = 7u32
+
+priv fn map_sound(code: u32) -> content.BlockSound {
+    match code {
+        1u32 => .Wood,
+        2u32 => .Metal,
+        3u32 => .Glass,
+        4u32 => .Sand,
+        5u32 => .Grass,
+        6u32 => .SlimeBlock,
+        7u32 => .Lantern,
+        8u32 => .Ladder,
+        9u32 => .Anvil,
+        10u32 => .Vine,
+        11u32 => .Nylium,
+        12u32 => .Fungus,
+        13u32 => .Wool,
+        14u32 => .NetherWood,
+        15u32 => .AmethystBlock,
+        16u32 => .Gravel,
+        17u32 => .HangingSign,
+        _ => .Stone,
+    }
+}
+
+priv fn tab_path_of(code: u32) -> str {
+    match code {
+        1u32 => "tools",
+        2u32 => "tool_parts",
+        3u32 => "smeltery",
+        4u32 => "world",
+        5u32 => "tables",
+        6u32 => "fluids",
+        _ => "general",
+    }
+}
+
+priv fn qb(x0: i16, y0: i16, z0: i16, x1: i16, y1: i16, z1: i16) -> content.QuarterBox {
+    content.QuarterBox.from_pixels(x0, y0, z0, x1, y1, z1)
+}
+
+priv fn set_shape_solid(mut b: content.ContentPackBuilder, blk: str, boxes: [content.QuarterBox]) {
+    let sk: u16 = content.MSH2_STATE_DEFAULT
+    let _ = b.set_block_shape_msh2_channel(TC_NS, blk, sk, content.MSH2_CH_OUTLINE, boxes)
+    let _ = b.set_block_shape_msh2_channel(TC_NS, blk, sk, content.MSH2_CH_COLLISION, boxes)
+    let _ = b.set_block_shape_msh2_channel(TC_NS, blk, sk, content.MSH2_CH_RAYCAST, boxes)
+}
+
+priv fn set_shape_outline(mut b: content.ContentPackBuilder, blk: str, boxes: [content.QuarterBox]) {
+    let sk: u16 = content.MSH2_STATE_DEFAULT
+    let empty: [content.QuarterBox; 0] = []
+    let _ = b.set_block_shape_msh2_channel(TC_NS, blk, sk, content.MSH2_CH_OUTLINE, boxes)
+    let _ = b.set_block_shape_msh2_channel(TC_NS, blk, sk, content.MSH2_CH_COLLISION, empty)
+    let _ = b.set_block_shape_msh2_channel(TC_NS, blk, sk, content.MSH2_CH_RAYCAST, boxes)
+}
+
+priv fn apply_block_shape(mut b: content.ContentPackBuilder, id: str, shape: u32) {
+    if shape == 1u32 {
+        // Table (top slab + 4 legs)
+        let bx: [content.QuarterBox; 5] = [
+            qb(0i16, 12i16, 0i16, 16i16, 16i16, 16i16),
+            qb(0i16, 0i16, 0i16, 4i16, 12i16, 4i16),
+            qb(12i16, 0i16, 0i16, 16i16, 12i16, 4i16),
+            qb(0i16, 0i16, 12i16, 4i16, 12i16, 16i16),
+            qb(12i16, 0i16, 12i16, 16i16, 12i16, 16i16),
+        ]
+        set_shape_solid(mut b, id, bx)
+    } else if shape == 2u32 {
+        // Anvil
+        let bx: [content.QuarterBox; 3] = [
+            qb(2i16, 0i16, 2i16, 14i16, 4i16, 14i16),
+            qb(4i16, 4i16, 4i16, 12i16, 10i16, 12i16),
+            qb(0i16, 10i16, 2i16, 16i16, 16i16, 14i16),
+        ]
+        set_shape_solid(mut b, id, bx)
+    } else if shape == 3u32 {
+        // Casting basin (hollow top)
+        let bx: [content.QuarterBox; 5] = [
+            qb(0i16, 0i16, 0i16, 16i16, 4i16, 16i16),
+            qb(0i16, 4i16, 0i16, 2i16, 16i16, 16i16),
+            qb(14i16, 4i16, 0i16, 16i16, 16i16, 16i16),
+            qb(2i16, 4i16, 0i16, 14i16, 16i16, 2i16),
+            qb(2i16, 4i16, 14i16, 14i16, 16i16, 16i16),
+        ]
+        set_shape_solid(mut b, id, bx)
+    } else if shape == 4u32 {
+        // Faucet
+        let bx: [content.QuarterBox; 1] = [qb(4i16, 4i16, 4i16, 12i16, 10i16, 12i16)]
+        set_shape_solid(mut b, id, bx)
+    } else if shape == 5u32 {
+        // Channel
+        let bx: [content.QuarterBox; 1] = [qb(2i16, 4i16, 2i16, 14i16, 9i16, 14i16)]
+        set_shape_solid(mut b, id, bx)
+    } else if shape == 6u32 {
+        // Lantern
+        let bx: [content.QuarterBox; 2] = [
+            qb(5i16, 0i16, 5i16, 11i16, 8i16, 11i16),
+            qb(6i16, 8i16, 6i16, 10i16, 10i16, 10i16),
+        ]
+        set_shape_solid(mut b, id, bx)
+    } else if shape == 7u32 {
+        // Cake
+        let bx: [content.QuarterBox; 1] = [qb(1i16, 0i16, 1i16, 15i16, 8i16, 15i16)]
+        set_shape_solid(mut b, id, bx)
+    } else if shape == 8u32 {
+        // Standing head
+        let bx: [content.QuarterBox; 1] = [qb(4i16, 0i16, 4i16, 12i16, 8i16, 12i16)]
+        set_shape_solid(mut b, id, bx)
+    } else if shape == 9u32 {
+        // Wall head
+        let bx: [content.QuarterBox; 1] = [qb(4i16, 4i16, 4i16, 12i16, 12i16, 12i16)]
+        set_shape_solid(mut b, id, bx)
+    } else if shape == 10u32 {
+        // Flower pot
+        let bx: [content.QuarterBox; 1] = [qb(5i16, 0i16, 5i16, 11i16, 6i16, 11i16)]
+        set_shape_solid(mut b, id, bx)
+    } else if shape == 11u32 {
+        // Cross plant (fern, tall grass, sapling)
+        let bx: [content.QuarterBox; 1] = [qb(2i16, 0i16, 2i16, 14i16, 13i16, 14i16)]
+        set_shape_outline(mut b, id, bx)
+    } else if shape == 12u32 {
+        // Glow
+        let bx: [content.QuarterBox; 1] = [qb(3i16, 0i16, 3i16, 13i16, 2i16, 13i16)]
+        set_shape_outline(mut b, id, bx)
+    } else if shape == 13u32 {
+        // Gauge
+        let bx: [content.QuarterBox; 1] = [qb(4i16, 4i16, 0i16, 12i16, 12i16, 2i16)]
+        set_shape_outline(mut b, id, bx)
+    } else if shape == 14u32 {
+        // Punji
+        let bx: [content.QuarterBox; 1] = [qb(2i16, 0i16, 2i16, 14i16, 5i16, 14i16)]
+        set_shape_solid(mut b, id, bx)
+    } else if shape == 15u32 {
+        // Chest
+        let bx: [content.QuarterBox; 1] = [qb(1i16, 0i16, 1i16, 15i16, 14i16, 15i16)]
+        set_shape_solid(mut b, id, bx)
+    } else if shape == 16u32 {
+        // Crystal cluster / bud
+        let bx: [content.QuarterBox; 1] = [qb(3i16, 0i16, 3i16, 13i16, 10i16, 13i16)]
+        set_shape_solid(mut b, id, bx)
+    } else if shape == 18u32 {
+        // Platform
+        let bx: [content.QuarterBox; 1] = [qb(0i16, 14i16, 0i16, 16i16, 16i16, 16i16)]
+        set_shape_solid(mut b, id, bx)
+    } else if shape == 19u32 {
+        // Vine
+        let bx: [content.QuarterBox; 1] = [qb(0i16, 0i16, 0i16, 16i16, 16i16, 16i16)]
+        set_shape_outline(mut b, id, bx)
+    }
+}
+
+priv fn add_prop(mut b: content.ContentPackBuilder, ns: str, path: str, values: str, kind: u8, bits: u8, count: u16) {
+    b.add_state_prop(ns, path, values, content.StatePropSpec {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32,
+        values_off: 0u32, values_len: 0u32,
+        kind, bit_width: bits, value_count: count,
+        min_val: 0i16, default_val: 0u16,
+    })
+}
+
+priv fn register_state_props(mut b: content.ContentPackBuilder) {
+    add_prop(mut b, TC_NS, "bites", "0,1,2,3,4,5,6", content.PROP_INT, 3u8, 7u16)
+    add_prop(mut b, TC_NS, "age", "0,1,2,3,4", content.PROP_INT, 3u8, 5u16)
+    add_prop(mut b, TC_NS, "snowy", "false,true", content.PROP_BOOL, 1u8, 2u16)
+    add_prop(mut b, TC_NS, "in_structure", "false,true", content.PROP_BOOL, 1u8, 2u16)
+    add_prop(mut b, TC_NS, "has_item", "false,true", content.PROP_BOOL, 1u8, 2u16)
+    add_prop(mut b, TC_NS, "bottom", "false,true", content.PROP_BOOL, 1u8, 2u16)
+    add_prop(mut b, TC_NS, "hanging", "false,true", content.PROP_BOOL, 1u8, 2u16)
+    add_prop(mut b, TC_NS, "up", "false,true", content.PROP_BOOL, 1u8, 2u16)
+    add_prop(mut b, TC_NS, "down", "false,true", content.PROP_BOOL, 1u8, 2u16)
+    add_prop(mut b, TC_NS, "north", "false,true", content.PROP_BOOL, 1u8, 2u16)
+    add_prop(mut b, TC_NS, "south", "false,true", content.PROP_BOOL, 1u8, 2u16)
+    add_prop(mut b, TC_NS, "east", "false,true", content.PROP_BOOL, 1u8, 2u16)
+    add_prop(mut b, TC_NS, "west", "false,true", content.PROP_BOOL, 1u8, 2u16)
+    add_prop(mut b, TC_NS, "northeast", "false,true", content.PROP_BOOL, 1u8, 2u16)
+    add_prop(mut b, TC_NS, "northwest", "false,true", content.PROP_BOOL, 1u8, 2u16)
+    add_prop(mut b, TC_NS, "stage", "start,middle,end", content.PROP_ENUM, 2u8, 3u16)
+    // Channel 3-state directional properties (McntDefs extracts propName after ':')
+    add_prop(mut b, TC_CH_NS, "north", "none,in,out", content.PROP_ENUM, 2u8, 3u16)
+    add_prop(mut b, TC_CH_NS, "south", "none,in,out", content.PROP_ENUM, 2u8, 3u16)
+    add_prop(mut b, TC_CH_NS, "east", "none,in,out", content.PROP_ENUM, 2u8, 3u16)
+    add_prop(mut b, TC_CH_NS, "west", "none,in,out", content.PROP_ENUM, 2u8, 3u16)
+}
+
+priv fn register_fluids(mut b: content.ContentPackBuilder) {
+    let chunks: Vec<str> = Vec.new<str>()
+    raw_fluid_chunks(mut chunks)
+    let ci: u64 = 0u64
+    while ci < chunks.len() {
+        let ls: Vec<str> = chunks[ci].lines()
+        let li: u64 = 0u64
+        while li < ls.len() {
+            if !ls[li].is_empty() {
+                let p: Vec<str> = ls[li].split("|")
+                if p.len() >= 22u64 {
+                    let id: str = p[0u64].clone()
+                    let temp_k: i32 = parse_i32_or(p[1u64], 300i32)
+                    let light: u8 = parse_u32_or(p[2u64], 0u32).to_u8()
+                    let density: i32 = parse_i32_or(p[3u64], 1000i32)
+                    let visc: i32 = parse_i32_or(p[4u64], 1000i32)
+                    let tint_rgba: u32 = parse_hex_u32(p[5u64], 0xFFFF_FFFFu32)
+                    let fog_rgba: u32 = parse_hex_u32(p[7u64], 0xC06020FFu32)
+                    let fog_s: f32 = parse_i32_or(p[8u64], 25i32).to_f32() * 0.01f32
+                    let fog_e: f32 = parse_i32_or(p[9u64], 200i32).to_f32() * 0.01f32
+                    let fl: u32 = parse_u32_or(p[10u64], 0u32)
+                    let is_hot: bool = (fl & 1u32) != 0u32
+                    let is_inv: bool = (fl & 2u32) != 0u32
+                    let is_unp: bool = (fl & 4u32) != 0u32
+                    let has_tint: bool = (fl & 8u32) != 0u32
+                    let is_trans: bool = (fl & 16u32) != 0u32
+                    let burn_s: i32 = parse_i32_or(p[15u64], 0i32)
+                    let has_eff: bool = !p[17u64].is_empty()
+                    let temp_mk: u32 = if temp_k > 0i32 { (temp_k.to_u32()) * 1000u32 } else { 300_000u32 }
+                    b.add_fluid(TC_NS, id, content.FluidDef {
+                        id_hash: 0u64, name_off: 0u32, name_len: 0u32,
+                        color_rgba: tint_rgba,
+                        density, viscosity: std.num.max(0i32, visc).to_u32(), temp_mk,
+                        luminosity: light, is_gas: is_inv,
+                        flags: 0u32, block_id: 0u32, bucket_id: 0u32,
+                        tex_still_id: 0u32, tex_flow_id: 0u32,
+                    })
+                    let fex: content.FluidExtras = content.fluid_extras_default()
+                    fex.block_hash = if is_unp { 0u64 } else { tc_hash("${id}_fluid") }
+                    fex.bucket_hash = if p[20u64].is_empty() { 0u64 } else { full_hash(p[20u64]) }
+                    fex.still_tex = p[18u64].clone()
+                    fex.flow_tex = p[19u64].clone()
+                    let mf: u32 = content.MFLX_REPLACEABLE
+                    if is_unp { mf = mf | content.MFLX_NO_BLOCK | content.MFLX_NO_BUCKET_PICKUP }
+                    if !has_tint { mf = mf | content.MFLX_NO_TINT }
+                    if is_trans { mf = mf | content.MFLX_TRANSLUCENT }
+                    if is_hot || burn_s > 0i32 || has_eff { mf = mf | content.MFLX_ENTITY_INSIDE_EVENT }
+                    fex.flags = mf
+                    fex.slope_find_dist = std.num.clamp(parse_u32_or(p[11u64], 4u32), 1u32, 8u32).to_u8()
+                    fex.drop_off = std.num.clamp(parse_u32_or(p[12u64], 1u32), 1u32, 8u32).to_u8()
+                    fex.tick_delay = std.num.clamp(parse_u32_or(p[13u64], 5u32), 1u32, 1200u32).to_u16()
+                    fex.explosion_res = 100.0f32
+                    fex.fall_dist_mult = 0.0f32
+                    fex.fog_rgba = fog_rgba
+                    fex.fog_start = fog_s
+                    fex.fog_end = if fog_e >= fog_s { fog_e } else { fog_s + 1.0f32 }
+                    b.set_fluid_extras(TC_NS, id, fex)
+                }
+            }
+            li += 1u64
+        }
+        ci += 1u64
+    }
+}
+
+priv fn register_blocks(mut b: content.ContentPackBuilder) {
+    let chunks: Vec<str> = Vec.new<str>()
+    raw_block_chunks(mut chunks)
+    let ci: u64 = 0u64
+    while ci < chunks.len() {
+        let ls: Vec<str> = chunks[ci].lines()
+        let li: u64 = 0u64
+        while li < ls.len() {
+            if !ls[li].is_empty() {
+                let p: Vec<str> = ls[li].split("|")
+                if p.len() >= 17u64 {
+                    let id: str = p[0u64].clone()
+                    let base: u32 = parse_u32_or(p[1u64], 0u32)
+                    let base_arg: str = p[2u64].clone()
+                    let hard: f32 = parse_i32_or(p[3u64], 20i32).to_f32() * 0.1f32
+                    let blast: f32 = parse_i32_or(p[4u64], 60i32).to_f32() * 0.1f32
+                    let light: u8 = parse_u32_or(p[5u64], 0u32).to_u8()
+                    let tier: u8 = parse_u32_or(p[6u64], 0u32).to_u8()
+                    let tool: u16 = parse_u32_or(p[7u64], 0u32).to_u16()
+                    let layer: u8 = parse_u32_or(p[8u64], 0u32).to_u8()
+                    let flags: u32 = parse_u32_or(p[9u64], 0u32)
+                    let sbits: u16 = parse_u32_or(p[10u64], 0u32).to_u16()
+                    let props_s: str = p[11u64].clone()
+                    let snd: u32 = parse_u32_or(p[12u64], 0u32)
+                    let mapcol: u32 = rgb_to_rgba(parse_hex_u32(p[13u64], 0x707070u32))
+                    let mblx: u32 = parse_u32_or(p[14u64], 0u32)
+                    let bounce_x100: i32 = parse_i32_or(p[15u64], 0i32)
+                    let shape: u32 = parse_u32_or(p[16u64], 0u32)
+
+                    let def: content.BlockDef = content.BlockDef {
+                        id_hash: 0u64, name_off: 0u32, name_len: 0u32,
+                        hardness: hard, blast_res: blast, light_level: light,
+                        min_tool_tier: tier, tool_kind_mask: tool, render_layer: layer,
+                        flags: if id == "blood_vanilla_slime_grass" || id == "ichor_vanilla_slime_grass" { flags & 0xFFFF_FFFDu32 } else { flags }, state_bits: sbits, model_id: 0u32, loot_table_id: 0u32,
+                        map_color: mapcol,
+                    }
+                    if base == 0u32 || base == 16u32 {
+                        b.add_block(TC_NS, id, def)
+                    } else if base == 1u32 {
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.stairs(base_arg))
+                    } else if base == 2u32 {
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.Slab)
+                    } else if base == 3u32 {
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.Wall)
+                    } else if base == 4u32 {
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.Fence)
+                    } else if base == 5u32 {
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.FenceGate)
+                    } else if base == 6u32 {
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.Pane)
+                    } else if base == 7u32 {
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.Door)
+                    } else if base == 8u32 {
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.Trapdoor)
+                    } else if base == 9u32 {
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.Button)
+                    } else if base == 10u32 {
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.PressurePlate)
+                    } else if base == 11u32 {
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.Pillar)
+                    } else if base == 12u32 {
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.standing_sign(base_arg))
+                    } else if base == 13u32 {
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.wall_sign(base_arg))
+                    } else if base == 14u32 {
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.ceiling_hanging_sign(base_arg))
+                    } else if base == 15u32 {
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.wall_hanging_sign(base_arg))
+                    }
+                    if base != 16u32 {
+                        let _ = b.set_block_sound(TC_NS, id, map_sound(snd))
+                        if !props_s.is_empty() {
+                            let ps: Vec<str> = props_s.split(",")
+                            let ph: Vec<u64> = Vec.with_capacity<u64>(ps.len())
+                            let k: u64 = 0u64
+                            while k < ps.len() {
+                                let pn: str = ps[k].clone()
+                                if pn.starts_with("ch:") {
+                                    let sub: str = pn[3u64..pn.len()].clone()
+                                    ph.push(content.id_hash(TC_CH_NS, sub))
+                                } else {
+                                    ph.push(tc_hash(pn))
+                                }
+                                k += 1u64
+                            }
+                            let _ = b.set_block_state_props(TC_NS, id, ph.view_of())
+                        }
+                        if mblx != 0u32 || bounce_x100 > 0i32 {
+                            let ex: content.BlockExtras = content.block_extras_default()
+                            ex.flags = mblx
+                            if bounce_x100 > 0i32 {
+                                ex.bounce_living = bounce_x100.to_f32() * 0.01f32
+                                ex.fall_damage_mult = 0.0f32
+                            }
+                            if (mblx & content.MBLX_IGNITED_BY_LAVA) != 0u32 {
+                                ex.fire_ignite = 5u16
+                                ex.fire_burn = 20u16
+                            }
+                            let _ = b.set_block_extras(TC_NS, id, ex)
+                        }
+                        if shape != 0u32 {
+                            apply_block_shape(mut b, id, shape)
+                        }
+                    }
+                }
+            }
+            li += 1u64
+        }
+        ci += 1u64
+    }
+}
+
+priv fn push_eff(mut ex: content.ItemExtras, eff_id: str, ticks: i32, amp: u16) {
+    ex.consume_effects.push(content.ItemExtraEffect {
+        effect_id: eff_id.clone(),
+        duration_ticks: ticks,
+        amplifier: amp,
+        chance_bps: 10000u16,
+        flags: 0u8,
+    })
+}
+
+priv fn is_tank_item(id: str) -> bool {
+    id.contains("_fuel_tank") || id.contains("_fuel_gauge")
+        || id.contains("_ingot_tank") || id.contains("_ingot_gauge")
+        || id == "seared_lantern" || id == "scorched_lantern"
+        || id == "seared_casting_tank" || id.ends_with("_fluid_cannon")
+}
+
+priv fn register_items(mut b: content.ContentPackBuilder) {
+    let chunks: Vec<str> = Vec.new<str>()
+    raw_item_chunks(mut chunks)
+    let ci: u64 = 0u64
+    while ci < chunks.len() {
+        let ls: Vec<str> = chunks[ci].lines()
+        let li: u64 = 0u64
+        while li < ls.len() {
+            if !ls[li].is_empty() {
+                let p: Vec<str> = ls[li].split("|")
+                if p.len() >= 13u64 {
+                    let id: str = p[0u64].clone()
+                    let tab: u32 = parse_u32_or(p[2u64], 0u32)
+                    let max_stack: u16 = parse_u32_or(p[3u64], 64u32).to_u16()
+                    let cat: u8 = parse_u32_or(p[4u64], 0u32).to_u8()
+                    let rarity: u8 = parse_u32_or(p[5u64], 0u32).to_u8()
+                    let nutr: u16 = parse_u32_or(p[6u64], 0u32).to_u16()
+                    let sat: f32 = parse_i32_or(p[7u64], 0i32).to_f32() * 0.01f32
+                    let flags: u32 = parse_u32_or(p[8u64], 0u32)
+                    let aslot: u8 = parse_u32_or(p[9u64], 0u32).to_u8()
+                    let equip: str = p[10u64].clone()
+                    let rem: str = p[11u64].clone()
+
+                    let def: content.ItemDef = content.ItemDef {
+                        id_hash: 0u64, name_off: 0u32, name_len: 0u32,
+                        max_stack,
+                        durability: 0u32, // Modular tools track durability in MCP1 so they break without vanishing!
+                        rarity, category: cat,
+                        attack_dmg: if cat == content.ITEM_WEAPON { 4.0f32 } else if cat == content.ITEM_TOOL { 2.0f32 } else { 0.0f32 },
+                        attack_speed: if cat == content.ITEM_WEAPON { 1.6f32 } else if cat == content.ITEM_TOOL { 1.2f32 } else { 0.0f32 },
+                        mining_speed: if cat == content.ITEM_TOOL { 4.0f32 } else { 1.0f32 },
+                        harvest_tier: if cat == content.ITEM_TOOL { 2u8 } else { 0u8 },
+                        enchantability: 0u16,
+                        armor_slot: aslot,
+                        armor_pts: if aslot == 2u8 && id != "piggy_backpack" { 5.0f32 } else if aslot > 0u8 && id != "piggy_backpack" { 2.0f32 } else { 0.0f32 },
+                        toughness: 0.0f32, knockback_res: 0.0f32,
+                        energy_cap: 0u64,
+                        nutrition: nutr, saturation: sat,
+                        flags, block_id: 0u32, model_id: 0u32,
+                        tab_id: if tab == 7u32 { content.CREATIVE_TAB_HIDDEN } else { content.CREATIVE_TAB_UNASSIGNED },
+                    }
+                    if tab == 7u32 {
+                        b.add_item(TC_NS, id, def)
+                    } else {
+                        b.add_item_in_tab(TC_NS, id, def, TC_NS, tab_path_of(tab))
+                    }
+
+                    // Spawn eggs (MSEG, #713)
+                    if id == "sky_slime_spawn_egg" {
+                        b.set_item_spawn_egg(TC_NS, id, "tconstruct:sky_slime")
+                    } else if id == "ender_slime_spawn_egg" {
+                        b.set_item_spawn_egg(TC_NS, id, "tconstruct:ender_slime")
+                    } else if id == "terracube_spawn_egg" {
+                        b.set_item_spawn_egg(TC_NS, id, "tconstruct:terracube")
+                    }
+
+                    // ItemExtras (MITX)
+                    let ex: content.ItemExtras = content.item_extras_empty()
+                    if !rem.is_empty() {
+                        ex.craft_remainder = rem.clone()
+                        if cat == content.ITEM_FOOD { ex.use_remainder = rem }
+                    }
+                    if !equip.is_empty() {
+                        ex.equip_asset = equip
+                        if id.starts_with("plate_") { ex.equip_sound = "tconstruct:equip.plate".clone() }
+                        else if id.starts_with("travelers_") { ex.equip_sound = "tconstruct:equip.travelers".clone() }
+                        else if id.starts_with("slime_") || id == "slimy_chestplate" { ex.equip_sound = "tconstruct:equip.slime".clone() }
+                    }
+                    if tab == 1u32 && max_stack == 1u16 {
+                        ex.flags = ex.flags | content.MITX_FLAG_NO_REEQUIP_ANIM | content.MITX_FLAG_HAS_TOOL_DAMAGE | content.MITX_FLAG_HAS_WEAPON_DAMAGE
+                        ex.tool_damage_per_block = 0u8
+                        ex.weapon_damage_per_attack = 0u8
+                        // MITD custom durability / overslime bar
+                        let _ = b.set_item_bar_def(TC_NS, id, content.ItemBarDef {
+                            value_key: KEY_BAR_VAL.clone(),
+                            max_key: KEY_BAR_MAX.clone(),
+                            color_key: KEY_BAR_COL.clone(),
+                            default_max: 0u64,
+                            vis_mode: content.BAR_VIS_NOT_FULL,
+                            color_mode: content.BAR_COLOR_FROM_CUSTOM_DATA,
+                            fixed_rgb: 0x00FF00u32,
+                            flags: content.BAR_FLAG_ROUND_WIDTH,
+                        })
+                    } else if is_tank_item(id) {
+                        let _ = b.set_item_bar_def(TC_NS, id, content.ItemBarDef {
+                            value_key: KEY_BAR_VAL.clone(),
+                            max_key: KEY_BAR_MAX.clone(),
+                            color_key: KEY_BAR_COL.clone(),
+                            default_max: 4000u64,
+                            vis_mode: content.BAR_VIS_NON_EMPTY,
+                            color_mode: content.BAR_COLOR_FROM_CUSTOM_DATA,
+                            fixed_rgb: 0xE86A17u32,
+                            flags: content.BAR_FLAG_ROUND_WIDTH,
+                        })
+                    }
+                    if id == "jeweled_apple" {
+                        ex.flags = ex.flags | content.MITX_FLAG_ALWAYS_EDIBLE | content.MITX_FLAG_HAS_CONSUMABLE
+                        ex.use_anim = content.USE_ANIM_EAT
+                        push_eff(mut ex, "minecraft:haste", 1200i32, 0u16)
+                        push_eff(mut ex, "minecraft:resistance", 2400i32, 0u16)
+                    } else if id == "earth_slime_bottle" {
+                        ex.flags = ex.flags | content.MITX_FLAG_ALWAYS_EDIBLE | content.MITX_FLAG_HAS_CONSUMABLE
+                        ex.use_anim = content.USE_ANIM_DRINK
+                        push_eff(mut ex, "tconstruct:experienced", 2400i32, 0u16)
+                        push_eff(mut ex, "minecraft:slowness", 2400i32, 1u16)
+                    } else if id == "sky_slime_bottle" {
+                        ex.flags = ex.flags | content.MITX_FLAG_ALWAYS_EDIBLE | content.MITX_FLAG_HAS_CONSUMABLE
+                        ex.use_anim = content.USE_ANIM_DRINK
+                        push_eff(mut ex, "tconstruct:ricochet", 2400i32, 0u16)
+                        push_eff(mut ex, "minecraft:slowness", 2400i32, 1u16)
+                    } else if id == "ichor_slime_bottle" {
+                        ex.flags = ex.flags | content.MITX_FLAG_ALWAYS_EDIBLE | content.MITX_FLAG_HAS_CONSUMABLE
+                        ex.use_anim = content.USE_ANIM_DRINK
+                        push_eff(mut ex, "minecraft:levitation", 200i32, 0u16)
+                        push_eff(mut ex, "minecraft:slowness", 200i32, 1u16)
+                    } else if id == "ender_slime_bottle" {
+                        ex.flags = ex.flags | content.MITX_FLAG_ALWAYS_EDIBLE | content.MITX_FLAG_HAS_CONSUMABLE
+                        ex.use_anim = content.USE_ANIM_DRINK
+                        push_eff(mut ex, "tconstruct:enderference", 1200i32, 0u16)
+                        push_eff(mut ex, "minecraft:slowness", 1200i32, 1u16)
+                    } else if id == "venom_bottle" {
+                        ex.flags = ex.flags | content.MITX_FLAG_ALWAYS_EDIBLE | content.MITX_FLAG_HAS_CONSUMABLE
+                        ex.use_anim = content.USE_ANIM_DRINK
+                        push_eff(mut ex, "minecraft:strength", 600i32, 0u16)
+                        push_eff(mut ex, "minecraft:poison", 250i32, 0u16)
+                    } else if id == "blazing_bone" {
+                        ex.fuel_burn_ticks = 2400u32
+                    } else if id == "blazing_blood_bucket" {
+                        ex.fuel_burn_ticks = 20000u32
+                    } else if id.ends_with("_cake") {
+                        ex.compost_chance_bps = content.COMPOST_BPS_ALWAYS
+                    } else if id.ends_with("_slime_leaves") || id.ends_with("_slime_sapling") || id.ends_with("_slime_grass_seeds") {
+                        ex.compost_chance_bps = content.COMPOST_BPS_LOW
+                    } else if id.ends_with("_slime_fern") || id.ends_with("_slime_tall_grass") || id.ends_with("_slime_vine") {
+                        ex.compost_chance_bps = content.COMPOST_BPS_MEDIUM
+                    }
+                    if !content.item_extras_is_empty(ex) {
+                        let _ = b.set_item_extras(TC_NS, id, ex)
+                    }
+                }
+            }
+            li += 1u64
+        }
+        ci += 1u64
+    }
+}
+
+priv fn add_slime_mob(mut b: content.ContentPackBuilder, id: str, hp: f32, dmg: f32, speed: f32, range: u16) {
+    b.add_entity(TC_NS, id, content.EntityDef {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32,
+        width: 1.02f32, height: 1.02f32, eye_height: 0.62f32,
+        max_hp: hp, move_speed: speed, attack_dmg: dmg, armor: 0.0f32,
+        tracking_range: range, update_interval: 3u8,
+        spawn_group: content.SPAWN_MONSTER,
+        flags: content.ENT_PUSHABLE | content.ENT_SUMMONABLE | content.ENT_SAVEABLE | content.ENT_HOSTILE | content.ENT_MOB_RENDERER,
+        model_id: 0u32,
+    })
+}
+
+priv fn add_thrown(mut b: content.ContentPackBuilder, id: str, dmg: f32, gravity: f32, fullbright: bool) {
+    b.add_entity(TC_NS, id, content.EntityDef {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32,
+        width: 0.25f32, height: 0.25f32, eye_height: 0.12f32,
+        max_hp: 1.0f32, move_speed: 0.0f32, attack_dmg: dmg, armor: 0.0f32,
+        tracking_range: 64u16, update_interval: 10u8,
+        spawn_group: content.SPAWN_MISC,
+        flags: content.ENT_SUMMONABLE,
+        model_id: 0u32,
+    })
+    let _ = b.set_entity_base(TC_NS, id, content.EntityBaseDef {
+        kind: content.ENT_BASE_THROWN_ITEM,
+        break_particle_count: 8u8,
+        flags: if fullbright { content.ENT_BASE_FLAG_FULL_BRIGHT } else { 0u8 },
+        hit_damage: dmg,
+        gravity,
+        render_scale: 1.0f32,
+        default_item_hash: tc_hash(id),
+        hit_sound_hash: tc_hash("stone_hit"),
+    })
+}
+
+priv fn add_eff(mut b: content.ContentPackBuilder, id: str, rgb: u32, cat: u8, interval: u32) {
+    b.add_effect(TC_NS, id, content.EffectDef {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32,
+        color_rgba: rgb_to_rgba(rgb), category: cat,
+        is_instant: false, tick_interval: interval, flags: 0u32,
+    })
+}
+
+priv fn add_part(mut b: content.ContentPackBuilder, id: str, rgb: u32, size: f32, grav: f32, life: u16, flags: u32) {
+    b.add_particle(TC_NS, id, content.ParticleDef {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32,
+        color_rgba: rgb_to_rgba(rgb), size, gravity: grav,
+        lifetime_ticks: life, tex_id: 0u32, flags,
+    })
+}
+
+priv fn add_tab(mut b: content.ContentPackBuilder, path: str, icon: str, order: u16) {
+    b.add_creative_tab_with_icon(
+        TC_NS, path, "itemGroup.tconstruct.${path}",
+        content.CreativeTabDef {
+            id_hash: 0u64, name_off: 0u32, name_len: 0u32, title_off: 0u32, title_len: 0u32,
+            icon_item_id: content.CREATIVE_TAB_ICON_NONE, sort_order: order, flags: 0u16,
+        },
+        TC_NS, icon,
+    )
+}
+
+/// Builds the complete `MCNT` v1 binary section for Tinkers' Construct.
+pub fn build_content_defs() -> Vec<u8> {
+    let b: content.ContentPackBuilder = content.ContentPackBuilder.new()
+    register_state_props(mut b)
+    register_fluids(mut b)
+    register_blocks(mut b)
+
+    // 7 entities (3 slime mobs + 4 thrown gadgets)
+    add_slime_mob(mut b, "sky_slime", 16.0f32, 3.0f32, 0.3f32, 20u16)
+    add_slime_mob(mut b, "ender_slime", 20.0f32, 4.0f32, 0.32f32, 32u16)
+    add_slime_mob(mut b, "terracube", 16.0f32, 3.0f32, 0.25f32, 16u16)
+    add_thrown(mut b, "glow_ball", 0.0f32, 0.03f32, true)
+    add_thrown(mut b, "efln_ball", 0.0f32, 0.03f32, false)
+    add_thrown(mut b, "flint_shuriken", 4.0f32, 0.01f32, false)
+    add_thrown(mut b, "quartz_shuriken", 5.0f32, 0.01f32, false)
+
+    register_items(mut b)
+
+    // 25 mob effects
+    add_eff(mut b, "experienced", 0x82C873u32, content.EFF_BENEFICIAL, 0u32)
+    add_eff(mut b, "ricochet", 0x01CBCDu32, content.EFF_NEUTRAL, 0u32)
+    add_eff(mut b, "enderference", 0xD37CFFu32, content.EFF_HARMFUL, 0u32)
+    add_eff(mut b, "bouncy", 0x71AC63u32, content.EFF_BENEFICIAL, 0u32)
+    add_eff(mut b, "double_jump", 0xA99B87u32, content.EFF_BENEFICIAL, 0u32)
+    add_eff(mut b, "antigravity", 0xFF970Du32, content.EFF_BENEFICIAL, 1u32)
+    add_eff(mut b, "returning", 0xAF4CF6u32, content.EFF_BENEFICIAL, 0u32)
+    add_eff(mut b, "bleeding", 0xA80000u32, content.EFF_HARMFUL, 20u32)
+    add_eff(mut b, "magnetic", 0x720000u32, content.EFF_BENEFICIAL, 2u32)
+    add_eff(mut b, "self_destructing", 0xFF5500u32, content.EFF_HARMFUL, 0u32)
+    add_eff(mut b, "repulsive", 0x7272FFu32, content.EFF_BENEFICIAL, 2u32)
+    add_eff(mut b, "pierce", 0xD1D37Au32, content.EFF_HARMFUL, 0u32)
+    add_eff(mut b, "conductive", 0xF2D500u32, content.EFF_HARMFUL, 0u32)
+    add_eff(mut b, "venom", 0xA2935Eu32, content.EFF_HARMFUL, 25u32)
+    add_eff(mut b, "carry", 0x8F7748u32, content.EFF_NEUTRAL, 0u32)
+    add_eff(mut b, "helmet_charging", 0x55FFFFu32, content.EFF_NEUTRAL, 0u32)
+    add_eff(mut b, "teleport_cooldown", 0xCC00FAu32, content.EFF_HARMFUL, 0u32)
+    add_eff(mut b, "fireball_cooldown", 0xFC9600u32, content.EFF_HARMFUL, 0u32)
+    add_eff(mut b, "calcified", 0xFFFFFFu32, content.EFF_BENEFICIAL, 0u32)
+    add_eff(mut b, "momentum_harvest", 0x60496Bu32, content.EFF_BENEFICIAL, 0u32)
+    add_eff(mut b, "momentum_ranged", 0x60496Bu32, content.EFF_BENEFICIAL, 0u32)
+    add_eff(mut b, "momentum_armor", 0x60496Bu32, content.EFF_BENEFICIAL, 0u32)
+    add_eff(mut b, "insatiable_melee", 0x9261CCu32, content.EFF_BENEFICIAL, 0u32)
+    add_eff(mut b, "insatiable_ranged", 0x9261CCu32, content.EFF_BENEFICIAL, 0u32)
+    add_eff(mut b, "insatiable_armor", 0x9261CCu32, content.EFF_BENEFICIAL, 0u32)
+
+    // 30 sound events (backed by 15 clean-room synthesized .ogg + vanilla runtime sounds)
+    let sc: Vec<str> = Vec.new<str>()
+    raw_sound_chunks(mut sc)
+    let ci: u64 = 0u64
+    while ci < sc.len() {
+        let ls: Vec<str> = sc[ci].lines()
+        let li: u64 = 0u64
+        while li < ls.len() {
+            if !ls[li].is_empty() {
+                let p: Vec<str> = ls[li].split("|")
+                if p.len() >= 1u64 {
+                    let sub: str = if p.len() >= 2u64 { p[1u64].clone() } else { "".clone() }
+                    b.add_sound(TC_NS, p[0u64], sub, content.SoundDef {
+                        id_hash: 0u64, name_off: 0u32, name_len: 0u32,
+                        subtitle_off: 0u32, subtitle_len: 0u32,
+                        volume: 1.0f32, pitch: 1.0f32, range: 16.0f32, flags: 0u32,
+                    })
+                }
+            }
+            li += 1u64
+        }
+        ci += 1u64
+    }
+
+    // 7 particles
+    add_part(mut b, "sky_slime", 0x47EFF5u32, 0.2f32, 0.6f32, 16u16, content.PART_FLAG_PHYSICS | content.PART_FLAG_TRANSLUCENT)
+    add_part(mut b, "ender_slime", 0xAF4CF6u32, 0.2f32, 0.6f32, 16u16, content.PART_FLAG_PHYSICS | content.PART_FLAG_TRANSLUCENT)
+    add_part(mut b, "terracube", 0xAFB9D6u32, 0.2f32, 0.8f32, 16u16, content.PART_FLAG_PHYSICS)
+    add_part(mut b, "fluid", 0xFFFFFFu32, 0.18f32, 0.7f32, 18u16, content.PART_FLAG_PHYSICS | content.PART_FLAG_TRANSLUCENT)
+    add_part(mut b, "hammer_attack", 0xFFFFFFu32, 0.9f32, 0.0f32, 8u16, content.PART_FLAG_OVERRIDE_LIMITER)
+    add_part(mut b, "axe_attack", 0xFFFFFFu32, 0.9f32, 0.0f32, 8u16, content.PART_FLAG_OVERRIDE_LIMITER)
+    add_part(mut b, "bonk", 0xFFFFFFu32, 0.8f32, 0.0f32, 8u16, content.PART_FLAG_OVERRIDE_LIMITER)
+
+    // 2 keybinds (Z = 90, I = 73)
+    b.add_keybind(TC_NS, "helmet_interact", "key.categories.tconstruct", content.KeybindDef {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32, category_off: 0u32, category_len: 0u32,
+        default_key: 90u16, mod_mask: 0u16, context: content.KEYCTX_INGAME, key_type: content.KEYTYPE_KEYBOARD,
+    })
+    b.add_keybind(TC_NS, "leggings_interact", "key.categories.tconstruct", content.KeybindDef {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32, category_off: 0u32, category_len: 0u32,
+        default_key: 73u16, mod_mask: 0u16, context: content.KEYCTX_INGAME, key_type: content.KEYTYPE_KEYBOARD,
+    })
+
+    // 7 creative tabs (linked by id_hash, multi-mod safe!)
+    add_tab(mut b, "general", "materials_and_you", 0u16)
+    add_tab(mut b, "tools", "pickaxe", 1u16)
+    add_tab(mut b, "tool_parts", "pick_head", 2u16)
+    add_tab(mut b, "smeltery", "smeltery_controller", 3u16)
+    add_tab(mut b, "world", "cobalt_ore", 4u16)
+    add_tab(mut b, "tables", "tinkers_anvil", 5u16)
+    add_tab(mut b, "fluids", "molten_cobalt_bucket", 6u16)
+
+    b.finish()
+}
+
+/// Auto-discovered `marrow fuse` content exporter emitting `SECT_CONTENT_DEFS`.
+pub fn build_tinkersconstruct_mcnt_clot() -> Vec<u8> {
+    let clot: pack.ClotBuilder = pack.ClotBuilder.new()
+    let _ = clot.add_mod(TC_MOD_ID, TC_VERSION, 2u8, 0u64, 0u64)
+    let topo: [u16; 1] = [0u16]
+    clot.set_topo_order(topo)
+    let mcnt: Vec<u8> = build_content_defs()
+    let total: u32 = TC_BLOCK_COUNT + TC_ITEM_COUNT + TC_FLUID_COUNT + TC_ENTITY_COUNT + TC_EFFECT_COUNT + TC_SOUND_COUNT + TC_PARTICLE_COUNT + TC_KEYBIND_COUNT + TC_TAB_COUNT
+    clot.set_section_bytes(pack.SECT_CONTENT_DEFS, total, mcnt.view_of())
+    clot.finish()
+}

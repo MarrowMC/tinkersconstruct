@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:slime_block",
+    "tconstruct:ender_slime",
+    "tconstruct:ichor_slime",
+    "tconstruct:sky_slime"
+  ]
+}

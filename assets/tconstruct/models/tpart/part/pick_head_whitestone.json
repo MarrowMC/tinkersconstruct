@@ -1,0 +1,1 @@
+{"parent":"minecraft:item/generated","textures":{"layer0":"tconstruct:item/tool/pickaxe/head_tconstruct_whitestone"},"display":{"gui":{"translation":[-2,1,0]},"fixed":{"translation":[-2,1,0]},"ground":{"translation":[-0.5,2.25,0],"scale":[0.5,0.5,0.5]}}}

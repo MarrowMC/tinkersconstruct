@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:bloodshroom_planks_stairs",
+    "tconstruct:enderbark_planks_stairs",
+    "tconstruct:greenheart_planks_stairs",
+    "tconstruct:skyroot_planks_stairs"
+  ]
+}

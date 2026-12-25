@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "CWC",
+    " I ",
+    " W "
+  ],
+  "key": {
+    "C": "tconstruct:ender_slime_crystal",
+    "I": "#c:ingots/netherite",
+    "W": "#tconstruct:enderbark_logs"
+  },
+  "result": {
+    "id": "tconstruct:ender_staff"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "###",
+    "#*#",
+    "###"
+  ],
+  "key": {
+    "#": "#c:nuggets/queens_slime",
+    "*": "tconstruct:queens_slime_nugget"
+  },
+  "result": {
+    "id": "tconstruct:queens_slime_ingot"
+  },
+  "group": "tconstruct:queens_slime_ingot"
+}

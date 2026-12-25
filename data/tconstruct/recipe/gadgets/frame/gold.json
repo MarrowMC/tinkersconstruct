@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " e ",
+    "eMe",
+    " e "
+  ],
+  "key": {
+    "M": "tconstruct:obsidian_pane",
+    "e": "#c:nuggets/gold"
+  },
+  "result": {
+    "id": "tconstruct:gold_item_frame"
+  },
+  "group": "tconstruct:fancy_item_frame"
+}

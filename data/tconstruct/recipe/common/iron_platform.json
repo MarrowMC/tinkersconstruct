@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "#.#",
+    ". .",
+    "#.#"
+  ],
+  "key": {
+    "#": "#c:ingots/iron",
+    ".": "#c:nuggets/iron"
+  },
+  "result": {
+    "id": "tconstruct:iron_platform",
+    "count": 4
+  }
+}

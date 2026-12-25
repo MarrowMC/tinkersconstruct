@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "###",
+    "###",
+    " X "
+  ],
+  "key": {
+    "#": "tconstruct:bloodshroom_planks",
+    "X": "#c:rods/wooden"
+  },
+  "result": {
+    "id": "tconstruct:bloodshroom_sign",
+    "count": 3
+  },
+  "group": "sign"
+}

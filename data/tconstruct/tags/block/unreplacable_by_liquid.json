@@ -1,0 +1,14 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:doors",
+    "#minecraft:signs",
+    "minecraft:bubble_column",
+    "minecraft:end_gateway",
+    "minecraft:end_portal",
+    "minecraft:ladder",
+    "minecraft:nether_portal",
+    "minecraft:structure_void",
+    "minecraft:sugar_cane"
+  ]
+}

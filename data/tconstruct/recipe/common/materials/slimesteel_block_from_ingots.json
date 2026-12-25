@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "###",
+    "#*#",
+    "###"
+  ],
+  "key": {
+    "#": "#c:ingots/slimesteel",
+    "*": "tconstruct:slimesteel_ingot"
+  },
+  "result": {
+    "id": "tconstruct:slimesteel_block"
+  },
+  "group": "tconstruct:slimesteel_block"
+}

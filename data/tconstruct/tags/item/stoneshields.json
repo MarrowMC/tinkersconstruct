@@ -1,0 +1,15 @@
+{
+  "replace": false,
+  "values": [
+    "#c:cobblestones",
+    "#c:end_stones",
+    "#c:gravels",
+    "#c:sandstone/blocks",
+    "#c:stones",
+    "minecraft:basalt",
+    "minecraft:blackstone",
+    "minecraft:netherrack",
+    "minecraft:polished_basalt",
+    "minecraft:polished_blackstone"
+  ]
+}

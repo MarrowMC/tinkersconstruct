@@ -1,0 +1,16 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:battlesign",
+    "tconstruct:broad_axe",
+    "tconstruct:cleaver",
+    "tconstruct:dagger",
+    "tconstruct:hand_axe",
+    "tconstruct:javelin",
+    "tconstruct:minotaur_axe",
+    "tconstruct:scythe",
+    "tconstruct:sledge_hammer",
+    "tconstruct:swasher",
+    "tconstruct:sword"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    " C ",
+    "CGC",
+    " C "
+  ],
+  "key": {
+    "C": "tconstruct:obsidian_pane",
+    "G": "#c:glass_panes/colorless"
+  },
+  "result": {
+    "id": "tconstruct:obsidian_gauge",
+    "count": 4
+  }
+}

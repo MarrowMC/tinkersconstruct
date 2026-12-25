@@ -1,0 +1,15 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:parts/bartered",
+    "tconstruct:arrow_head",
+    "tconstruct:arrow_shaft",
+    "tconstruct:fake_ingot",
+    "tconstruct:fake_storage_block",
+    "tconstruct:fletching",
+    "tconstruct:laces",
+    "tconstruct:repair_kit",
+    "tconstruct:ribcage",
+    "tconstruct:shell"
+  ]
+}

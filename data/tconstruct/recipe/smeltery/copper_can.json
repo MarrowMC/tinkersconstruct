@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "c c",
+    " c "
+  ],
+  "key": {
+    "c": "#c:ingots/copper"
+  },
+  "result": {
+    "id": "tconstruct:copper_can",
+    "count": 3
+  }
+}

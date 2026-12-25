@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:earth_staff",
+    "tconstruct:ender_staff",
+    "tconstruct:ichor_staff",
+    "tconstruct:sky_staff"
+  ]
+}

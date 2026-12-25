@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:modifiable/ammo",
+    "minecraft:bowl",
+    "minecraft:bucket",
+    "minecraft:glass_bottle",
+    "tconstruct:copper_can"
+  ]
+}

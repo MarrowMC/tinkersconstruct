@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:slimeball/earth",
+    "#tconstruct:slimeball/ender",
+    "#tconstruct:slimeball/ichor",
+    "#tconstruct:slimeball/sky",
+    "minecraft:slime_ball",
+    "tconstruct:ender_slime_ball",
+    "tconstruct:ichor_slime_ball",
+    "tconstruct:sky_slime_ball"
+  ]
+}

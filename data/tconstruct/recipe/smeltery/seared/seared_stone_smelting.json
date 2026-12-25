@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:smelting",
+  "ingredient": "tconstruct:seared_cobble",
+  "result": {
+    "id": "tconstruct:seared_stone"
+  },
+  "experience": 0.1,
+  "cookingtime": 200
+}

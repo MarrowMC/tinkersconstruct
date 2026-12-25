@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "tconstruct:enderbark_planks"
+  ],
+  "result": {
+    "id": "tconstruct:enderbark_button"
+  },
+  "group": "wooden_button"
+}

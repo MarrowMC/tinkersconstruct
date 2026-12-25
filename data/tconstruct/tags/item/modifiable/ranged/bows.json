@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:modifiable/ranged/crossbows",
+    "#tconstruct:modifiable/ranged/longbows"
+  ]
+}

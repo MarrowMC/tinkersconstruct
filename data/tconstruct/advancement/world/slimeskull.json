@@ -1,0 +1,29 @@
+{
+  "display": {
+    "icon": {
+      "id": "tconstruct:slime_helmet"
+    },
+    "title": {
+      "translate": "advancements.tconstruct.world.slimeskull.title"
+    },
+    "description": {
+      "translate": "advancements.tconstruct.world.slimeskull.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "unlocked": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "unlocked"
+    ]
+  ],
+  "sends_telemetry_event": false,
+  "parent": "tconstruct:world/slimesuit"
+}

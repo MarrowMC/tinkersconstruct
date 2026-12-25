@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "#  ",
+    "## ",
+    "###"
+  ],
+  "key": {
+    "#": "tconstruct:bloodshroom_planks"
+  },
+  "result": {
+    "id": "tconstruct:bloodshroom_planks_stairs",
+    "count": 4
+  },
+  "group": "wooden_stairs"
+}

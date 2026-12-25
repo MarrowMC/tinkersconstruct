@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:foundry/floor",
+    "#tconstruct:foundry/tanks",
+    "#tconstruct:foundry/wall"
+  ]
+}

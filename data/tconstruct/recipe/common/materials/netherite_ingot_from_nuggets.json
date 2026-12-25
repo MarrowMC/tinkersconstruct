@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "###",
+    "#*#",
+    "###"
+  ],
+  "key": {
+    "#": "#c:nuggets/netherite",
+    "*": "tconstruct:netherite_nugget"
+  },
+  "result": {
+    "id": "minecraft:netherite_ingot"
+  },
+  "group": "tconstruct:netherite_ingot"
+}

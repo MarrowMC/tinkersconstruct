@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "BbB",
+    "BbB"
+  ],
+  "key": {
+    "B": "tconstruct:scorched_bricks",
+    "b": "tconstruct:scorched_brick"
+  },
+  "result": {
+    "id": "tconstruct:scorched_bricks_fence",
+    "count": 6
+  }
+}

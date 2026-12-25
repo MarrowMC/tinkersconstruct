@@ -1,0 +1,29 @@
+{
+  "display": {
+    "icon": {
+      "id": "tconstruct:manyullyn_ingot"
+    },
+    "title": {
+      "translate": "advancements.tconstruct.tools.material_master.title"
+    },
+    "description": {
+      "translate": "advancements.tconstruct.tools.material_master.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "unlocked": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "unlocked"
+    ]
+  ],
+  "sends_telemetry_event": false,
+  "parent": "tconstruct:tools/netherite_tier"
+}

@@ -1,0 +1,78 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "all": "tconstruct:block/punji",
+    "particle": "tconstruct:block/punji"
+  },
+  "elements": [
+    {
+      "from": [
+        7,
+        0,
+        7
+      ],
+      "to": [
+        9,
+        6,
+        9
+      ],
+      "faces": {
+        "up": {
+          "texture": "#all",
+          "uv": [
+            0,
+            0,
+            2,
+            2
+          ]
+        },
+        "down": {
+          "texture": "#all",
+          "uv": [
+            2,
+            0,
+            4,
+            2
+          ],
+          "cullface": "down"
+        },
+        "north": {
+          "texture": "#all",
+          "uv": [
+            0,
+            2,
+            2,
+            8
+          ]
+        },
+        "south": {
+          "texture": "#all",
+          "uv": [
+            2,
+            2,
+            4,
+            8
+          ]
+        },
+        "west": {
+          "texture": "#all",
+          "uv": [
+            4,
+            2,
+            6,
+            8
+          ]
+        },
+        "east": {
+          "texture": "#all",
+          "uv": [
+            6,
+            2,
+            8,
+            8
+          ]
+        }
+      }
+    }
+  ]
+}

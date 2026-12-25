@@ -1,0 +1,1 @@
+{"parent":"minecraft:item/generated","textures":{"layer0":"tconstruct:item/tool/ammo/arrow_head_tconstruct_ender_pearl"},"display":{"gui":{"translation":[-4,3,0]},"fixed":{"translation":[-4,3,0]},"ground":{"translation":[-1,2.75,0],"scale":[0.5,0.5,0.5]}}}

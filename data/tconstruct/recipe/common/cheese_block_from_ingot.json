@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "tconstruct:cheese_ingot"
+  },
+  "result": {
+    "id": "tconstruct:cheese_block"
+  }
+}

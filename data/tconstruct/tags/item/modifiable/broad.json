@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:broad_axe",
+    "tconstruct:cleaver",
+    "tconstruct:excavator",
+    "tconstruct:scythe",
+    "tconstruct:sledge_hammer",
+    "tconstruct:vein_hammer"
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "display": {
+    "icon": {
+      "id": "tconstruct:plate_chestplate"
+    },
+    "title": {
+      "translate": "advancements.tconstruct.foundry.plate_armor.title"
+    },
+    "description": {
+      "translate": "advancements.tconstruct.foundry.plate_armor.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "crafted_boots": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:plate_boots"
+          }
+        ]
+      }
+    },
+    "crafted_chestplate": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:plate_chestplate"
+          }
+        ]
+      }
+    },
+    "crafted_helmet": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:plate_helmet"
+          }
+        ]
+      }
+    },
+    "crafted_leggings": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:plate_leggings"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "crafted_helmet"
+    ],
+    [
+      "crafted_chestplate"
+    ],
+    [
+      "crafted_leggings"
+    ],
+    [
+      "crafted_boots"
+    ]
+  ],
+  "sends_telemetry_event": false,
+  "parent": "tconstruct:foundry/blaze"
+}

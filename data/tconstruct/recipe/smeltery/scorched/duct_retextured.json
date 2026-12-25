@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "C#C"
+  ],
+  "key": {
+    "#": "#tconstruct:foundry_bricks",
+    "C": "#c:ingots/gold"
+  },
+  "result": {
+    "id": "tconstruct:scorched_duct"
+  }
+}

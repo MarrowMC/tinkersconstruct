@@ -1,0 +1,12 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "tconstruct:travelers_base_armor",
+        "dyeable": {
+          "color_when_undyed": -3777483
+        }
+      }
+    ]
+  }
+}

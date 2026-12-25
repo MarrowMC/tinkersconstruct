@@ -1,0 +1,26 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "tconstruct:plate_maille_armor_metal",
+        "dyeable": {
+          "color_when_undyed": -4144960
+        }
+      },
+      {
+        "texture": "tconstruct:plate_plating_armor_tconstruct_bronze"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "tconstruct:plate_maille_leggings_metal",
+        "dyeable": {
+          "color_when_undyed": -4144960
+        }
+      },
+      {
+        "texture": "tconstruct:plate_plating_leggings_tconstruct_bronze"
+      }
+    ]
+  }
+}

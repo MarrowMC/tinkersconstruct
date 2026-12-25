@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "tconstruct:stripped_greenheart_log"
+  },
+  "result": {
+    "id": "tconstruct:stripped_greenheart_wood",
+    "count": 3
+  },
+  "group": "bark"
+}

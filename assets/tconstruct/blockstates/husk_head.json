@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "tconstruct:block/skull/husk"
+    },
+    "facing=east": {
+      "model": "tconstruct:block/skull/husk",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "tconstruct:block/skull/husk",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "tconstruct:block/skull/husk",
+      "y": 270
+    }
+  }
+}

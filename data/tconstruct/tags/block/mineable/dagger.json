@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "#c:glass_blocks",
+    "#c:glass_panes",
+    "#c:mineable/sword",
+    "#minecraft:mineable/hoe",
+    "minecraft:beacon",
+    "minecraft:glowstone",
+    "minecraft:redstone_lamp",
+    "minecraft:sea_lantern"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:slimy_grass/ender",
+    "tconstruct:budding_ender_slime_crystal",
+    "tconstruct:ender_slime_crystal_block"
+  ]
+}

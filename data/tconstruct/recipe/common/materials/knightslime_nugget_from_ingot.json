@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "tconstruct:knightslime_ingot"
+  ],
+  "result": {
+    "id": "tconstruct:knightslime_nugget",
+    "count": 9
+  },
+  "group": "tconstruct:knightslime_nugget"
+}

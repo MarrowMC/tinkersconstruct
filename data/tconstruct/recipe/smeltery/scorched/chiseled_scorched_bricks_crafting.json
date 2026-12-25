@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "s",
+    "s"
+  ],
+  "key": {
+    "s": "tconstruct:scorched_bricks_slab"
+  },
+  "result": {
+    "id": "tconstruct:chiseled_scorched_bricks"
+  }
+}

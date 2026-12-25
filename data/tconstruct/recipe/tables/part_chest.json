@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " p ",
+    "sCs",
+    "sws"
+  ],
+  "key": {
+    "C": "#c:chests/wooden",
+    "p": "tconstruct:pattern",
+    "s": "#c:rods/wooden",
+    "w": "#minecraft:planks"
+  },
+  "result": {
+    "id": "tconstruct:part_chest"
+  }
+}

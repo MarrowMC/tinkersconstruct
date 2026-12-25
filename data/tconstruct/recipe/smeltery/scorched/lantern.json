@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " C ",
+    "PPP",
+    "BBB"
+  ],
+  "key": {
+    "B": "tconstruct:scorched_brick",
+    "C": "#c:ingots/iron",
+    "P": "tconstruct:scorched_glass_pane"
+  },
+  "result": {
+    "id": "tconstruct:scorched_lantern",
+    "count": 3
+  }
+}

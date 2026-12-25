@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "###",
+    "#*#",
+    "###"
+  ],
+  "key": {
+    "#": "#c:nuggets/steel",
+    "*": "tconstruct:steel_nugget"
+  },
+  "result": {
+    "id": "tconstruct:steel_ingot"
+  },
+  "group": "tconstruct:steel_ingot"
+}

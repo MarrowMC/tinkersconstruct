@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "B  ",
+    "BB ",
+    "BBB"
+  ],
+  "key": {
+    "B": "tconstruct:scorched_road"
+  },
+  "result": {
+    "id": "tconstruct:scorched_road_stairs",
+    "count": 4
+  },
+  "group": "tconstruct:scorched_road_stairs"
+}

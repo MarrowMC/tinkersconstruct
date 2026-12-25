@@ -1,0 +1,6 @@
+{
+  "parent": "tconstruct:tbase/geode/cluster",
+  "textures": {
+    "layer0": "tconstruct:block/geode/ichor/cluster"
+  }
+}

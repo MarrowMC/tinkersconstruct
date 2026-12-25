@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:casts/gold",
+    "tconstruct:gold_bars",
+    "tconstruct:gold_item_frame",
+    "tconstruct:gold_platform",
+    "tconstruct:gold_reinforcement",
+    "tconstruct:molten_gold_bucket",
+    "tconstruct:reversed_gold_item_frame"
+  ]
+}

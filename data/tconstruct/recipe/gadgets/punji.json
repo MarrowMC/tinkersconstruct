@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " b ",
+    "bbb"
+  ],
+  "key": {
+    "b": "minecraft:bamboo"
+  },
+  "result": {
+    "id": "tconstruct:punji"
+  }
+}

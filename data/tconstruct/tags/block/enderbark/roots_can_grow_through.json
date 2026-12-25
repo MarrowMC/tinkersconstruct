@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:congealed_slime",
+    "#tconstruct:enderbark/roots",
+    "#tconstruct:slimy_saplings",
+    "#tconstruct:slimy_vines",
+    "minecraft:snow"
+  ]
+}

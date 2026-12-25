@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SSS",
+    " S ",
+    "SBS"
+  ],
+  "key": {
+    "B": "tconstruct:pattern",
+    "S": "minecraft:bamboo"
+  },
+  "result": {
+    "id": "tconstruct:bamboo_armor_stand"
+  }
+}

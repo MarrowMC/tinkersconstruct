@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "##"
+  ],
+  "key": {
+    "#": "tconstruct:enderbark_planks"
+  },
+  "result": {
+    "id": "tconstruct:enderbark_pressure_plate"
+  },
+  "group": "wooden_pressure_plate"
+}

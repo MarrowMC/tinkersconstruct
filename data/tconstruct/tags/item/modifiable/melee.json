@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:modifiable/melee/unarmed",
+    "#tconstruct:modifiable/melee/weapon"
+  ]
+}

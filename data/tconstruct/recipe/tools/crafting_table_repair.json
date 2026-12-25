@@ -1,0 +1,5 @@
+{
+  "type": "marrow:custom_crafting",
+  "id": "tconstruct:crafting_table_repair",
+  "category": "equipment"
+}

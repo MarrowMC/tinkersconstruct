@@ -1,0 +1,335 @@
+{
+  "display": {
+    "icon": {
+      "id": "tconstruct:hammer_head_cast"
+    },
+    "title": {
+      "translate": "advancements.tconstruct.smeltery.cast_collector.title"
+    },
+    "description": {
+      "translate": "advancements.tconstruct.smeltery.cast_collector.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "adze_head": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:adze_head_cast"
+          }
+        ]
+      }
+    },
+    "boots_plating": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:boots_plating_cast"
+          }
+        ]
+      }
+    },
+    "bow_grip": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:bow_grip_cast"
+          }
+        ]
+      }
+    },
+    "bow_limb": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:bow_limb_cast"
+          }
+        ]
+      }
+    },
+    "broad_axe_head": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:broad_axe_head_cast"
+          }
+        ]
+      }
+    },
+    "broad_blade": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:broad_blade_cast"
+          }
+        ]
+      }
+    },
+    "chestplate_plating": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:chestplate_plating_cast"
+          }
+        ]
+      }
+    },
+    "gem": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:gem_cast"
+          }
+        ]
+      }
+    },
+    "hammer_head": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:hammer_head_cast"
+          }
+        ]
+      }
+    },
+    "helmet_plating": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:helmet_plating_cast"
+          }
+        ]
+      }
+    },
+    "ingot": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:ingot_cast"
+          }
+        ]
+      }
+    },
+    "large_plate": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:large_plate_cast"
+          }
+        ]
+      }
+    },
+    "leggings_plating": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:leggings_plating_cast"
+          }
+        ]
+      }
+    },
+    "maille": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:maille_cast"
+          }
+        ]
+      }
+    },
+    "nugget": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:nugget_cast"
+          }
+        ]
+      }
+    },
+    "pick_head": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:pick_head_cast"
+          }
+        ]
+      }
+    },
+    "repair_kit": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:repair_kit_cast"
+          }
+        ]
+      }
+    },
+    "rod": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:rod_cast"
+          }
+        ]
+      }
+    },
+    "small_axe_head": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:small_axe_head_cast"
+          }
+        ]
+      }
+    },
+    "small_blade": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:small_blade_cast"
+          }
+        ]
+      }
+    },
+    "tool_binding": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:tool_binding_cast"
+          }
+        ]
+      }
+    },
+    "tool_handle": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:tool_handle_cast"
+          }
+        ]
+      }
+    },
+    "tough_binding": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:tough_binding_cast"
+          }
+        ]
+      }
+    },
+    "tough_handle": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:tough_handle_cast"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "ingot"
+    ],
+    [
+      "nugget"
+    ],
+    [
+      "gem"
+    ],
+    [
+      "rod"
+    ],
+    [
+      "repair_kit"
+    ],
+    [
+      "pick_head"
+    ],
+    [
+      "small_axe_head"
+    ],
+    [
+      "small_blade"
+    ],
+    [
+      "adze_head"
+    ],
+    [
+      "hammer_head"
+    ],
+    [
+      "broad_blade"
+    ],
+    [
+      "broad_axe_head"
+    ],
+    [
+      "large_plate"
+    ],
+    [
+      "tool_binding"
+    ],
+    [
+      "tough_binding"
+    ],
+    [
+      "tool_handle"
+    ],
+    [
+      "tough_handle"
+    ],
+    [
+      "bow_limb"
+    ],
+    [
+      "bow_grip"
+    ],
+    [
+      "helmet_plating"
+    ],
+    [
+      "chestplate_plating"
+    ],
+    [
+      "leggings_plating"
+    ],
+    [
+      "boots_plating"
+    ],
+    [
+      "maille"
+    ]
+  ],
+  "sends_telemetry_event": false,
+  "parent": "tconstruct:smeltery/gold_casting"
+}

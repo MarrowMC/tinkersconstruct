@@ -1,0 +1,36 @@
+{
+  "display": {
+    "icon": {
+      "id": "tconstruct:tool_handle_sand_cast"
+    },
+    "title": {
+      "translate": "advancements.tconstruct.smeltery.sand_casting.title"
+    },
+    "description": {
+      "translate": "advancements.tconstruct.smeltery.sand_casting.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "crafted_cast": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "#tconstruct:casts/single_use/blank"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "crafted_cast"
+    ]
+  ],
+  "sends_telemetry_event": false,
+  "parent": "tconstruct:smeltery/melter"
+}

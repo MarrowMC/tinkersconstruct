@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "#B#",
+    "#B#",
+    "#B#"
+  ],
+  "key": {
+    "#": "tconstruct:scorched_brick",
+    "B": "#c:gems/quartz"
+  },
+  "result": {
+    "id": "tconstruct:scorched_ingot_tank"
+  }
+}

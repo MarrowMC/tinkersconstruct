@@ -1,0 +1,36 @@
+{
+  "display": {
+    "icon": {
+      "id": "tconstruct:pick_head"
+    },
+    "title": {
+      "translate": "advancements.tconstruct.tools.make_part.title"
+    },
+    "description": {
+      "translate": "advancements.tconstruct.tools.make_part.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "crafted_part": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "#tconstruct:parts"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "crafted_part"
+    ]
+  ],
+  "sends_telemetry_event": false,
+  "parent": "tconstruct:tools/part_builder"
+}

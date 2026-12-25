@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:modifiable/book_armor/puny_smelting",
+    "#tconstruct:modifiable/book_armor/tinkers_gadgetry"
+  ]
+}

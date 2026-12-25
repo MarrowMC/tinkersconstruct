@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    "#tconstruct:enderbark_logs"
+  ],
+  "result": {
+    "id": "tconstruct:enderbark_planks",
+    "count": 4
+  },
+  "group": "planks"
+}

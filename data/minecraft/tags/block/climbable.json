@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:ender_slime_vine",
+    "tconstruct:scorched_ladder",
+    "tconstruct:seared_ladder",
+    "tconstruct:sky_slime_vine"
+  ]
+}

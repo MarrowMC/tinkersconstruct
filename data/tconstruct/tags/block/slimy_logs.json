@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:bloodshroom_logs",
+    "#tconstruct:enderbark_logs",
+    "#tconstruct:greenheart_logs",
+    "#tconstruct:skyroot_logs"
+  ]
+}

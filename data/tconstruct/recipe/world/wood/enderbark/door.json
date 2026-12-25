@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "##",
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "tconstruct:enderbark_planks"
+  },
+  "result": {
+    "id": "tconstruct:enderbark_door",
+    "count": 3
+  },
+  "group": "wooden_door"
+}

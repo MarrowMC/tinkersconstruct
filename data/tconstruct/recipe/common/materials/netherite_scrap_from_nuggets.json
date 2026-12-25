@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "###",
+    "#*#",
+    "###"
+  ],
+  "key": {
+    "#": "#c:nuggets/netherite_scrap",
+    "*": "tconstruct:debris_nugget"
+  },
+  "result": {
+    "id": "minecraft:netherite_scrap"
+  },
+  "group": "tconstruct:netherite_scrap"
+}

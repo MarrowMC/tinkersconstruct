@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:blaze_rod",
+    "minecraft:charcoal",
+    "minecraft:coal",
+    "minecraft:coal_block",
+    "minecraft:oak_log",
+    "minecraft:oak_planks"
+  ]
+}

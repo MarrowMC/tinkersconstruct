@@ -1,0 +1,199 @@
+// Unofficial Marrow port of SlimeKnights/TinkersConstruct (v3.12.1.231, MIT).
+// Not made by, endorsed by, or affiliated with SlimeKnights, Mojang, or Microsoft.
+Mod {
+    id: "tinkersconstruct"
+    name: "Tinkers' Construct (Unofficial Marrow Port)"
+    version: "0.0.1"
+    description: "Modular tools, weapons, and armor forged from 99 materials and 339 modifiers, connected crafting stations, the Melter, Smeltery, Alloyer, and Foundry with 72 fluids, slime islands, and guidebooks. Unofficial Marrow port of SlimeKnights/TinkersConstruct (v3.12.1.231)."
+    side: .Both
+    sdk: "^0.3.8"
+    mc: ["26.4.1"]
+    license: "MIT"
+    icon: "assets/tconstruct/icon.png"
+    repo: "https://github.com/MarrowMC/tinkersconstruct"
+    homepage: "https://github.com/MarrowMC/tinkersconstruct"
+    issues: "https://github.com/MarrowMC/tinkersconstruct/issues"
+    authors: ["MarrowMC", "SlimeKnights (upstream)"]
+    contributors: [
+        Credit { name: "MarrowMC (unofficial port)", role: "Author", homepage: "https://github.com/MarrowMC/tinkersconstruct" },
+        Credit { name: "SlimeKnights (mDiyo, boni, KnightMiner, Alexbegt)", role: "Author", homepage: "https://github.com/SlimeKnights/TinkersConstruct" },
+        Credit { name: "baddaspig (SlimeCrystal graphics)", role: "Contributor" },
+        Credit { name: "Futureazoo (Slime Sling and Slime Boots graphics)", role: "Contributor" },
+        Credit { name: "Upstream contributors and translators", role: "Contributor", homepage: "https://github.com/SlimeKnights/TinkersConstruct" }
+    ]
+    links: [
+        Link { key: "modmenu.source", url: "https://github.com/MarrowMC/tinkersconstruct" },
+        Link { key: "tinkersconstruct.upstream", url: "https://github.com/SlimeKnights/TinkersConstruct" }
+    ]
+    namespaces: ["tconstruct"]
+    has_config_screen: true
+    include_c_tags: true
+    caps: [.Render, .Machine, .WorldRead, .WorldWrite, .Hud, .Input, .Assets, .Net, .Gen, .Save]
+    hooks: [
+        .Init,
+        .Shutdown,
+        .ServerTick,
+        .ClientTick,
+        .Input,
+        .Hud2d,
+        .ItemTooltip,
+        .WorldRenderInstanced,
+        .BlockPlace,
+        .BlockBreak,
+        .BlockInteract,
+        .BlockEvent,
+        .ChunkGen,
+        .WorldLoad,
+        .WorldSave,
+        .PlayerJoin,
+        .PlayerLeave,
+        .NetC2s,
+        .NetS2c,
+        .CombatDamage,
+        .ItemAction,
+        .EntityInteract,
+        .LootModify,
+        .LivingDeath,
+        .XpOrb,
+        .ConfigReload,
+        .CommandExec,
+        .ScreenLifecycle,
+        .PortIo,
+        .CraftEval,
+        .Dispense,
+    ]
+    commands: [
+        Command {
+            name: "tconstruct"
+            aliases: ["tic"]
+            side: .Server
+            perm_level: 0
+            executable: true
+            children: [
+                Literal { name: "help", perm_level: 0, executable: true },
+                Literal { name: "config", perm_level: 0, executable: true },
+                Literal { name: "stats", perm_level: 0, executable: true },
+                Literal { name: "smeltery", perm_level: 0, executable: true },
+                Literal {
+                    name: "modifiers"
+                    perm_level: 2
+                    children: [
+                        Literal { name: "list", perm_level: 0, executable: true },
+                        Literal {
+                            name: "add"
+                            perm_level: 2
+                            children: [
+                                Arg {
+                                    name: "modifier"
+                                    kind: .Word
+                                    executable: true
+                                    suggestions: ["diamond", "emerald", "netherite", "haste", "luck", "silky", "reinforced", "fiery", "sharpness", "overslime", "magnetic", "autosmelt", "expanded", "glowing", "knockback", "unbreakable", "reach", "severing", "soulbound", "necrotic", "looting", "experienced"]
+                                    children: [
+                                        Arg { name: "level", kind: .Word, executable: true, suggestions: ["1", "2", "3", "5"] }
+                                    ]
+                                }
+                            ]
+                        },
+                        Literal {
+                            name: "remove"
+                            perm_level: 2
+                            children: [
+                                Arg { name: "modifier", kind: .Word, executable: true }
+                            ]
+                        }
+                    ]
+                },
+                Literal {
+                    name: "materials"
+                    perm_level: 2
+                    children: [
+                        Literal { name: "list", perm_level: 0, executable: true },
+                        Literal {
+                            name: "set"
+                            perm_level: 2
+                            children: [
+                                Arg {
+                                    name: "index"
+                                    kind: .Word
+                                    suggestions: ["0", "1", "2", "3"]
+                                    children: [
+                                        Arg {
+                                            name: "material"
+                                            kind: .Word
+                                            executable: true
+                                            suggestions: ["wood", "rock", "flint", "bone", "iron", "copper", "cobalt", "slimesteel", "amethyst_bronze", "rose_gold", "pig_iron", "steel", "manyullyn", "hepatizon", "queens_slime", "cinderslime", "knightslime", "nahuatl", "slimewood", "blazing_bone"]
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                Literal {
+                    name: "slots"
+                    perm_level: 2
+                    children: [
+                        Literal { name: "list", perm_level: 0, executable: true },
+                        Literal {
+                            name: "add"
+                            perm_level: 2
+                            children: [
+                                Arg {
+                                    name: "type"
+                                    kind: .Word
+                                    suggestions: ["upgrades", "abilities", "defense", "souls"]
+                                    children: [
+                                        Arg { name: "count", kind: .Word, executable: true, suggestions: ["1", "2", "5"] }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                Literal {
+                    name: "durability"
+                    perm_level: 2
+                    children: [
+                        Literal { name: "repair", perm_level: 2, executable: true },
+                        Literal {
+                            name: "damage"
+                            perm_level: 2
+                            children: [
+                                Arg { name: "amount", kind: .Word, executable: true, suggestions: ["10", "100", "9999"] }
+                            ]
+                        },
+                        Literal {
+                            name: "set"
+                            perm_level: 2
+                            children: [
+                                Arg { name: "remaining", kind: .Word, executable: true, suggestions: ["0", "1", "100", "500"] }
+                            ]
+                        }
+                    ]
+                },
+                Literal {
+                    name: "give"
+                    perm_level: 2
+                    children: [
+                        Arg {
+                            name: "item"
+                            kind: .Word
+                            executable: true
+                            suggestions: ["pickaxe", "sledge_hammer", "vein_hammer", "sword", "cleaver", "dagger", "hand_axe", "broad_axe", "mattock", "pickadze", "excavator", "kama", "scythe", "plate_helmet", "plate_chestplate", "plate_leggings", "plate_boots", "plate_shield", "pick_head", "tool_handle", "tool_binding", "repair_kit"]
+                            children: [
+                                Arg {
+                                    name: "materials"
+                                    kind: .Greedy
+                                    executable: true
+                                    suggestions: ["manyullyn,nahuatl,rose_gold", "cobalt,wood,iron", "iron,wood,copper", "wood,wood,wood", "manyullyn", "cobalt", "iron"]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                Literal { name: "reload", perm_level: 2, executable: true }
+            ]
+        }
+    ]
+    deps: []
+}

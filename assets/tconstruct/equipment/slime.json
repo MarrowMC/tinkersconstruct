@@ -1,0 +1,28 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "tconstruct:slime_armor",
+        "dyeable": {
+          "color_when_undyed": -16659507
+        }
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "tconstruct:slime_leggings",
+        "dyeable": {
+          "color_when_undyed": -16659507
+        }
+      }
+    ],
+    "wings": [
+      {
+        "texture": "tconstruct:slime_wings",
+        "dyeable": {
+          "color_when_undyed": -16659507
+        }
+      }
+    ]
+  }
+}

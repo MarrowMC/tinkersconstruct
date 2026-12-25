@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "W#W",
+    "W#W"
+  ],
+  "key": {
+    "#": "#c:rods/wooden",
+    "W": "tconstruct:skyroot_planks"
+  },
+  "result": {
+    "id": "tconstruct:skyroot_fence",
+    "count": 3
+  },
+  "group": "wooden_fence"
+}

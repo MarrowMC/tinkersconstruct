@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:arrow",
+    "tconstruct:dagger",
+    "tconstruct:shuriken",
+    "tconstruct:throwing_axe"
+  ]
+}

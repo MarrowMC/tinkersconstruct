@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:modifiable/fishing_rods",
+    "#tconstruct:modifiable/ranged/crossbows",
+    "#tconstruct:modifiable/staffs",
+    "tconstruct:swasher"
+  ]
+}

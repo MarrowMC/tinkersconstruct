@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "#tconstruct:slimeball/sky"
+  },
+  "result": {
+    "id": "tconstruct:sky_congealed_slime"
+  },
+  "group": "tconstruct:congealed_slime"
+}

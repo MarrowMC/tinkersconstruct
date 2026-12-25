@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cross",
+  "textures": {
+    "cross": "tconstruct:block/slime/tinted/blood_nether_grass"
+  }
+}

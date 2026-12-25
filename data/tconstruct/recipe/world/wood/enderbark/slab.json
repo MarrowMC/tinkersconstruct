@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "tconstruct:enderbark_planks"
+  },
+  "result": {
+    "id": "tconstruct:enderbark_planks_slab",
+    "count": 6
+  },
+  "group": "wooden_slab"
+}

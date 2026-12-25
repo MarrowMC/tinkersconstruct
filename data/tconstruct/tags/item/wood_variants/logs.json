@@ -1,0 +1,16 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:acacia_logs",
+    "#minecraft:birch_logs",
+    "#minecraft:cherry_logs",
+    "#minecraft:crimson_stems",
+    "#minecraft:dark_oak_logs",
+    "#minecraft:jungle_logs",
+    "#minecraft:mangrove_logs",
+    "#minecraft:oak_logs",
+    "#minecraft:spruce_logs",
+    "#minecraft:warped_stems",
+    "#tconstruct:slimy_logs"
+  ]
+}

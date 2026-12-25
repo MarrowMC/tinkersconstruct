@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "###",
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "#tconstruct:slimeball/ichor"
+  },
+  "result": {
+    "id": "tconstruct:ichor_slime"
+  },
+  "group": "slime_blocks"
+}

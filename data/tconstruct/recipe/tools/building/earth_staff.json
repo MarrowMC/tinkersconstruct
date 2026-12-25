@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "CWC",
+    " I ",
+    " W "
+  ],
+  "key": {
+    "C": "tconstruct:earth_slime_crystal",
+    "I": "#c:ingots/cobalt",
+    "W": "#tconstruct:greenheart_logs"
+  },
+  "result": {
+    "id": "tconstruct:earth_staff"
+  }
+}

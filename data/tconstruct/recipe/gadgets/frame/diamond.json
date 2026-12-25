@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " e ",
+    "eMe",
+    " e "
+  ],
+  "key": {
+    "M": "#c:gems/diamond",
+    "e": "tconstruct:obsidian_pane"
+  },
+  "result": {
+    "id": "tconstruct:diamond_item_frame"
+  },
+  "group": "tconstruct:fancy_item_frame"
+}

@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "tconstruct:earth_staff",
+    "tconstruct:ender_staff",
+    "tconstruct:fishing_rod",
+    "tconstruct:ichor_staff",
+    "tconstruct:melting_pan",
+    "tconstruct:sky_staff"
+  ]
+}

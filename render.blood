@@ -1,0 +1,628 @@
+namespace tinkersconstruct
+
+// Renderpearl/MRHI 3D renderer for Tinkers' Construct (zero OpenGL):
+// 1. Real animated 3D stacked molten-fluid layers inside Smeltery, Foundry, Melter, Alloyer,
+//    all Seared/Scorched tanks/gauges/lanterns/casting tanks, Casting Tables & Basins (with
+//    cooling fade!), and Channels, using upstream MIT `still.png` animated strips!
+// 2. Animated 3D pouring molten-fluid streams from active Seared/Scorched Faucets (spout +
+//    vertical stream descending into the table/basin/tank/channel below).
+// 3. 3D in-world items via `Gpu.world_item_draw`: Crafting Station 3x3 grid, Tinker Station /
+//    Anvil / Part Builder / Worktable items, Casting Table cast + output, Casting Basin block/item,
+//    and melting items inside Melter / Smeltery / Foundry.
+// 4. Chunk-baked `Gpu.set_block_materials` overrides for retextured wood tables & metal anvils.
+// 5. 3D AoE mining outline (3x3 wireframe) for Sledge Hammer / Excavator / Scythe.
+// 6. 3D Sky Slime / Ender Slime / Terracube translucent-gel + inner-core + eyes rendering.
+
+priv const RND_MAX_PNG: u64 = 262_144u64
+priv const RND_MAX_TEX_CACHE: u64 = 48u64
+priv const RND_MAX_DIST_SQ: f64 = 4096.0f64 // 64 blocks
+
+/// Cached uploaded animated fluid texture strip.
+@derive(Copy, Eq)
+pub struct FluidTexEntry {
+    /// Fluid hash (`0` = unused).
+    pub fluid_hash: u64
+    /// GPU texture handle (`0` = failed/use white fallback).
+    pub tex_id: u32
+    /// Number of vertical square animation frames (`>= 1`).
+    pub frames: u32
+    /// True if already attempted to load.
+    pub attempted: bool
+}
+
+/// Reusable 24-byte `RibbonVertex` (`pos:f32x3, uv:f32x2, rgba:u8x4`) batch.
+pub struct TcVfxBatch {
+    /// Packed 24-byte vertices.
+    pub verts: std.bytes.Bytes
+    /// Triangle indices.
+    pub indices: Vec<u32>
+    /// Vertex count.
+    pub vcount: u32
+}
+
+/// Creates an empty `TcVfxBatch`.
+pub fn TcVfxBatch.new() -> TcVfxBatch {
+    TcVfxBatch { verts: std.bytes.Bytes.new(), indices: Vec.new<u32>(), vcount: 0u32 }
+}
+
+/// Clears a `TcVfxBatch` keeping capacity.
+pub fn TcVfxBatch.clear(mut b: TcVfxBatch) {
+    b.verts.clear()
+    b.indices.clear()
+    b.vcount = 0u32
+}
+
+priv fn push_v(mut b: TcVfxBatch, cam: marrow.CameraPose, x: f64, y: f64, z: f64, u: f32, v: f32, r: u8, g: u8, bl: u8, a: u8) {
+    let tmp: [u8; 20] = [0u8; 20]
+    wire.put_f32_le(mut tmp, 0u64, (x - cam.x).to_f32())
+    wire.put_f32_le(mut tmp, 4u64, (y - cam.y).to_f32())
+    wire.put_f32_le(mut tmp, 8u64, (z - cam.z).to_f32())
+    wire.put_f32_le(mut tmp, 12u64, u)
+    wire.put_f32_le(mut tmp, 16u64, v)
+    b.verts.push_bytes(tmp)
+    b.verts.push_byte(r)
+    b.verts.push_byte(g)
+    b.verts.push_byte(bl)
+    b.verts.push_byte(a)
+    b.vcount += 1u32
+}
+
+priv fn push_quad(
+    mut b: TcVfxBatch, cam: marrow.CameraPose,
+    p0: [f64; 3], p1: [f64; 3], p2: [f64; 3], p3: [f64; 3],
+    u0: f32, v0: f32, u1: f32, v1: f32,
+    r: u8, g: u8, bl: u8, a: u8,
+) {
+    if b.vcount > 16_000u32 { return }
+    let base: u32 = b.vcount
+    push_v(mut b, cam, p0[0u64], p0[1u64], p0[2u64], u0, v0, r, g, bl, a)
+    push_v(mut b, cam, p1[0u64], p1[1u64], p1[2u64], u0, v1, r, g, bl, a)
+    push_v(mut b, cam, p2[0u64], p2[1u64], p2[2u64], u1, v1, r, g, bl, a)
+    push_v(mut b, cam, p3[0u64], p3[1u64], p3[2u64], u1, v0, r, g, bl, a)
+    b.indices.push(base); b.indices.push(base + 1u32); b.indices.push(base + 2u32)
+    b.indices.push(base); b.indices.push(base + 2u32); b.indices.push(base + 3u32)
+}
+
+/// Pushes an axis-aligned 6-face textured cuboid with subtle directional shading.
+/// `v0..v1` selects one vertical animation frame inside the fluid strip.
+priv fn push_box(
+    mut b: TcVfxBatch, cam: marrow.CameraPose,
+    x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64,
+    v0: f32, v1: f32, r: u8, g: u8, bl: u8, a: u8,
+    draw_top: bool, draw_bottom: bool, draw_sides: bool,
+) {
+    if x1 <= x0 || y1 <= y0 || z1 <= z0 { return }
+    let sr: u8 = ((r.to_u32() * 220u32) / 255u32).to_u8()
+    let sg: u8 = ((g.to_u32() * 220u32) / 255u32).to_u8()
+    let sb: u8 = ((bl.to_u32() * 220u32) / 255u32).to_u8()
+    let br: u8 = ((r.to_u32() * 170u32) / 255u32).to_u8()
+    let bg: u8 = ((g.to_u32() * 170u32) / 255u32).to_u8()
+    let bb: u8 = ((bl.to_u32() * 170u32) / 255u32).to_u8()
+    let u_x: f32 = std.num.clamp((x1 - x0).to_f32(), 0.05f32, 1.0f32)
+    let u_z: f32 = std.num.clamp((z1 - z0).to_f32(), 0.05f32, 1.0f32)
+    let vh: f32 = v0 + (v1 - v0) * std.num.clamp((y1 - y0).to_f32(), 0.05f32, 1.0f32)
+    if draw_top {
+        // Tile 1x1 in X/Z for large smelteries so molten metal stays crisp 16x16 pixels!
+        let tx: f64 = x0
+        while tx < x1 - 0.001f64 {
+            let nx: f64 = if tx + 1.0f64 < x1 { tx + 1.0f64 } else { x1 }
+            let tz: f64 = z0
+            while tz < z1 - 0.001f64 {
+                let nz: f64 = if tz + 1.0f64 < z1 { tz + 1.0f64 } else { z1 }
+                let ux: f32 = (nx - tx).to_f32()
+                let vz: f32 = v0 + (v1 - v0) * (nz - tz).to_f32()
+                push_quad(mut b, cam, [tx, y1, tz], [tx, y1, nz], [nx, y1, nz], [nx, y1, tz], 0.0f32, v0, ux, vz, r, g, bl, a)
+                tz = nz
+            }
+            tx = nx
+        }
+    }
+    if draw_bottom {
+        push_quad(mut b, cam, [x0, y0, z1], [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], 0.0f32, v0, u_x, v1, br, bg, bb, a)
+    }
+    if draw_sides {
+        // North (-Z)
+        push_quad(mut b, cam, [x1, y1, z0], [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], 0.0f32, v0, u_x, vh, sr, sg, sb, a)
+        // South (+Z)
+        push_quad(mut b, cam, [x0, y1, z1], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], 0.0f32, v0, u_x, vh, sr, sg, sb, a)
+        // West (-X)
+        push_quad(mut b, cam, [x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], 0.0f32, v0, u_z, vh, sr, sg, sb, a)
+        // East (+X)
+        push_quad(mut b, cam, [x1, y1, z1], [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], 0.0f32, v0, u_z, vh, sr, sg, sb, a)
+    }
+}
+
+/// Reusable client-side GPU cache for Tinkers' Construct.
+pub struct TcRenderCache {
+    /// 1x1 white fallback texture.
+    pub tex_white: u32
+    /// True once `tex_white` upload was attempted.
+    pub white_tried: bool
+    /// Uploaded animated fluid `still.png` strips.
+    pub fluid_tex: Vec<FluidTexEntry>
+    /// Per-fluid-slot scratch batches (parallel to `fluid_tex`).
+    pub fluid_batches: Vec<TcVfxBatch>
+    /// White-textured fallback batch (slimes, untextured fluids).
+    pub white_batch: TcVfxBatch
+    /// Scratch `WorldItemInstance` list.
+    pub items: Vec<marrow.WorldItemInstance>
+    /// Scratch wireframe line segments (AoE outline).
+    pub lines: Vec<marrow.BeamSegment>
+    /// Applied retextured block overrides (`pos -> xxh64(retex_id)`).
+    pub applied_retex: Map<BlockCoord, u64>
+    /// Last synced `world.revision` for retextured blocks.
+    pub retex_rev: u64
+}
+
+/// Constructs an empty `TcRenderCache`.
+pub fn TcRenderCache.new() -> TcRenderCache {
+    TcRenderCache {
+        tex_white: 0u32, white_tried: false,
+        fluid_tex: Vec.new<FluidTexEntry>(),
+        fluid_batches: Vec.new<TcVfxBatch>(),
+        white_batch: TcVfxBatch.new(),
+        items: Vec.new<marrow.WorldItemInstance>(),
+        lines: Vec.new<marrow.BeamSegment>(),
+        applied_retex: Map.new<BlockCoord, u64>(),
+        retex_rev: 0u64,
+    }
+}
+
+/// Releases cached GPU textures and clears mimic overrides on shutdown.
+pub fn TcRenderCache.destroy(mut rc: TcRenderCache) needs { marrow.Gpu } {
+    rc.tex_white = 0u32
+    rc.fluid_tex.clear()
+    rc.fluid_batches.clear()
+    rc.white_tried = false
+    rc.applied_retex.clear()
+    let _ = marrow.Gpu.clear_block_mimics()
+}
+
+priv fn read_client_png(res_id: str) -> Option<Vec<u8>> needs { marrow.Data } {
+    let empty: [u8; 0] = []
+    let total: i64 = marrow.Data.read_data_resource(marrow.DATA_DOMAIN_CLIENT, res_id, 0u32, mut empty)
+    if total <= 0i64 || total.to_u64() > RND_MAX_PNG { return .None }
+    let buf: Vec<u8> = Vec.filled<u8>(total.to_u64(), 0u8)
+    let got: i64 = marrow.Data.read_data_resource(marrow.DATA_DOMAIN_CLIENT, res_id, 0u32, mut buf.view_of_mut())
+    if got != total { return .None }
+    .Some(buf)
+}
+
+priv fn read_mod_png(path: str) -> Option<Vec<u8>> needs { marrow.Assets } {
+    let ph: u64 = full_hash(path)
+    let empty: [u8; 0] = []
+    let total: i64 = marrow.Assets.read_asset(ph, mut empty)
+    if total <= 0i64 || total.to_u64() > RND_MAX_PNG { return .None }
+    let buf: Vec<u8> = Vec.filled<u8>(total.to_u64(), 0u8)
+    let got: i64 = marrow.Assets.read_asset(ph, mut buf.view_of_mut())
+    if got != total { return .None }
+    .Some(buf)
+}
+
+priv fn upload_png(raw: [u8]) -> (u32, u32) needs { marrow.Gpu } {
+    let img = try { image.decode_png_rgba8(raw)? } catch { std.Malformed { .. } => return (0u32, 1u32) }
+    if img.width == 0u32 || img.height == 0u32 || img.width > 512u32 || img.height > 2048u32 { return (0u32, 1u32) }
+    if img.pixels.len() != img.width.to_u64() * img.height.to_u64() * 4u64 { return (0u32, 1u32) }
+    let tid: u32 = marrow.Gpu.texture_upload_rgba8(img.width, img.height, img.pixels.view_of(), marrow.TEX_FLAG_NEAREST)
+    let fr: u32 = if img.height >= img.width && img.height % img.width == 0u32 { img.height / img.width } else { 1u32 }
+    (tid, if fr == 0u32 { 1u32 } else { fr })
+}
+
+priv fn ensure_white(mut rc: TcRenderCache) needs { marrow.Gpu } {
+    if rc.white_tried { return }
+    rc.white_tried = true
+    let px: [u8; 4] = [255u8, 255u8, 255u8, 255u8]
+    rc.tex_white = marrow.Gpu.texture_upload_rgba8(1u32, 1u32, px, marrow.TEX_FLAG_NEAREST)
+}
+
+priv fn ensure_fluid_slot(mut rc: TcRenderCache, cat: TcCatalog, fluid_hash: u64) -> Option<u64> needs { marrow.Assets, marrow.Data, marrow.Gpu } {
+    let i: u64 = 0u64
+    while i < rc.fluid_tex.len() {
+        if rc.fluid_tex[i].fluid_hash == fluid_hash {
+            return if rc.fluid_tex[i].tex_id != 0u32 { .Some(i) } else { .None }
+        }
+        i += 1u64
+    }
+    if rc.fluid_tex.len() >= RND_MAX_TEX_CACHE { return .None }
+    let tid: u32 = 0u32
+    let fr: u32 = 1u32
+    if cat.fluid_by_hash.lookup(fluid_hash) is .Some(fi) {
+        let st: str = cat.fluids[fi.to_u64()].still_tex.clone()
+        if st.starts_with("tconstruct:") {
+            let rel: str = st[11u64..st.len()].clone()
+            if read_mod_png("assets/tconstruct/textures/${rel}.png") is .Some(raw) {
+                let (t, f) = upload_png(raw.view_of()); tid = t; fr = f
+            }
+            if tid == 0u32 {
+                if read_client_png("tconstruct:textures/${rel}.png") is .Some(raw) {
+                    let (t, f) = upload_png(raw.view_of()); tid = t; fr = f
+                }
+            }
+        } else if st.starts_with("minecraft:") {
+            let rel: str = st[10u64..st.len()].clone()
+            if read_client_png("minecraft:textures/${rel}.png") is .Some(raw) {
+                let (t, f) = upload_png(raw.view_of()); tid = t; fr = f
+            }
+        }
+    }
+    let idx: u64 = rc.fluid_tex.len()
+    rc.fluid_tex.push(FluidTexEntry { fluid_hash, tex_id: tid, frames: fr, attempted: true })
+    rc.fluid_batches.push(TcVfxBatch.new())
+    if tid != 0u32 { .Some(idx) } else { .None }
+}
+
+priv fn emit_fluid_box(
+    mut rc: TcRenderCache, cat: TcCatalog, cam: marrow.CameraPose, tick: u64,
+    fluid_hash: u64, x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64,
+    alpha: u8, draw_top: bool, draw_bottom: bool, draw_sides: bool,
+) needs { marrow.Assets, marrow.Data, marrow.Gpu } {
+    if fluid_hash == 0u64 || alpha == 0u8 { return }
+    if ensure_fluid_slot(mut rc, cat, fluid_hash) is .Some(si) {
+        let fr: u32 = rc.fluid_tex[si].frames
+        let cur: u32 = ((tick / 3u64) % fr.to_u64()).to_u32()
+        let v0: f32 = cur.to_f32() / fr.to_f32()
+        let v1: f32 = (cur + 1u32).to_f32() / fr.to_f32()
+        let tint: u32 = if cat.fluid_by_hash.lookup(fluid_hash) is .Some(fi) {
+            if (cat.fluids[fi.to_u64()].flags & 8u32) != 0u32 { cat.fluids[fi.to_u64()].tint_rgba } else { 0xFFFF_FFFFu32 }
+        } else { 0xFFFF_FFFFu32 }
+        let r: u8 = ((tint >> 24u32) & 255u32).to_u8()
+        let g: u8 = ((tint >> 16u32) & 255u32).to_u8()
+        let bl: u8 = ((tint >> 8u32) & 255u32).to_u8()
+        push_box(mut rc.fluid_batches[si], cam, x0, y0, z0, x1, y1, z1, v0, v1, r, g, bl, alpha, draw_top, draw_bottom, draw_sides)
+    } else {
+        ensure_white(mut rc)
+        let rgb: u32 = cat.fluid_rgb(fluid_hash)
+        let r: u8 = ((rgb >> 16u32) & 255u32).to_u8()
+        let g: u8 = ((rgb >> 8u32) & 255u32).to_u8()
+        let bl: u8 = (rgb & 255u32).to_u8()
+        push_box(mut rc.white_batch, cam, x0, y0, z0, x1, y1, z1, 0.0f32, 1.0f32, r, g, bl, alpha, draw_top, draw_bottom, draw_sides)
+    }
+}
+
+priv fn push_world_item(mut out: Vec<marrow.WorldItemInstance>, st: TcStack, x: f64, y: f64, z: f64, scale: f32, flat: bool, fullbright: bool) {
+    if st.is_empty() || out.len() >= 1024u64 { return }
+    // Flat = rotated -90 deg around X axis: quat = [-sin(pi/4), 0, 0, cos(pi/4)]
+    let q: [f32; 4] = if flat { [-0.70710678f32, 0.0f32, 0.0f32, 0.70710678f32] } else { [0.0f32, 0.0f32, 0.0f32, 1.0f32] }
+    let fl: u16 = if fullbright { marrow.WORLD_ITEM_FLAG_FULLBRIGHT } else { marrow.WORLD_ITEM_FLAG_AUTO_LIGHT }
+    out.push(marrow.WorldItemInstance {
+        item_hash: st.item_hash,
+        meta_id: st.meta_id,
+        display_ctx: if flat { marrow.ITEM_DISPLAY_FIXED } else { marrow.ITEM_DISPLAY_NONE },
+        space: marrow.WORLD_ITEM_SPACE_WORLD,
+        block_light: 15u8, sky_light: 15u8,
+        pos: [x, y, z], quat: q,
+        scale: [scale, scale, scale],
+        flags: fl, pad: 0u16,
+    })
+}
+
+priv fn push_seg(mut lines: Vec<marrow.BeamSegment>, cam: marrow.CameraPose, a: [f64; 3], b: [f64; 3], rgba: u32) {
+    lines.push(marrow.BeamSegment {
+        rel_start: [(a[0u64] - cam.x).to_f32(), (a[1u64] - cam.y).to_f32(), (a[2u64] - cam.z).to_f32()],
+        width: 1.5f32,
+        rel_end: [(b[0u64] - cam.x).to_f32(), (b[1u64] - cam.y).to_f32(), (b[2u64] - cam.z).to_f32()],
+        glow_or_dash: 0.0f32,
+        rgba_start: rgba, rgba_end: rgba,
+        uv_flags: [marrow.BEAM_PIXEL_WIDTH, 0u16, 0u16, 0u16],
+    })
+}
+
+/// Pushes a 12-edge wireframe box into `lines`.
+pub fn push_wire_box(mut lines: Vec<marrow.BeamSegment>, cam: marrow.CameraPose, x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64, rgba: u32) {
+    push_seg(mut lines, cam, [x0,y0,z0], [x1,y0,z0], rgba)
+    push_seg(mut lines, cam, [x1,y0,z0], [x1,y0,z1], rgba)
+    push_seg(mut lines, cam, [x1,y0,z1], [x0,y0,z1], rgba)
+    push_seg(mut lines, cam, [x0,y0,z1], [x0,y0,z0], rgba)
+    push_seg(mut lines, cam, [x0,y1,z0], [x1,y1,z0], rgba)
+    push_seg(mut lines, cam, [x1,y1,z0], [x1,y1,z1], rgba)
+    push_seg(mut lines, cam, [x1,y1,z1], [x0,y1,z1], rgba)
+    push_seg(mut lines, cam, [x0,y1,z1], [x0,y1,z0], rgba)
+    push_seg(mut lines, cam, [x0,y0,z0], [x0,y1,z0], rgba)
+    push_seg(mut lines, cam, [x1,y0,z0], [x1,y1,z0], rgba)
+    push_seg(mut lines, cam, [x1,y0,z1], [x1,y1,z1], rgba)
+    push_seg(mut lines, cam, [x0,y0,z1], [x0,y1,z1], rgba)
+}
+
+/// Renders one 3D Tinkers' slime mob (inner opaque core + eyes + translucent outer gel).
+pub fn push_slime_mob(mut rc: TcRenderCache, cam: marrow.CameraPose, x: f64, y: f64, z: f64, kind: u8, tick: u64) needs { marrow.Gpu } {
+    ensure_white(mut rc)
+    let (cr, cg, cb, or_, og, ob, oa): (u8, u8, u8, u8, u8, u8, u8) = match kind {
+        0u8 => (10u8, 195u8, 210u8, 71u8, 239u8, 245u8, 175u8),   // sky_slime
+        1u8 => (110u8, 20u8, 190u8, 175u8, 76u8, 246u8, 180u8),   // ender_slime
+        _   => (138u8, 145u8, 165u8, 175u8, 185u8, 214u8, 240u8), // terracube
+    }
+    let phase: f64 = ((tick % 20u64).to_f64()) * 0.314159f64
+    let sq: f64 = 1.0f64 + 0.08f64 * std.f64.sin(phase)
+    let hw: f64 = 0.48f64 * sq
+    let hh: f64 = 0.96f64 / sq
+    // Inner core
+    let iw: f64 = hw * 0.62f64
+    push_box(mut rc.white_batch, cam, x - iw, y + 0.14f64, z - iw, x + iw, y + hh * 0.78f64, z + iw, 0.0f32, 1.0f32, cr, cg, cb, 255u8, true, true, true)
+    // Two dark eyes on +Z and -Z
+    let ey0: f64 = y + hh * 0.48f64
+    let ey1: f64 = ey0 + 0.12f64
+    push_box(mut rc.white_batch, cam, x - 0.22f64, ey0, z + iw - 0.02f64, x - 0.10f64, ey1, z + iw + 0.06f64, 0.0f32, 1.0f32, 20u8, 20u8, 28u8, 255u8, true, true, true)
+    push_box(mut rc.white_batch, cam, x + 0.10f64, ey0, z + iw - 0.02f64, x + 0.22f64, ey1, z + iw + 0.06f64, 0.0f32, 1.0f32, 20u8, 20u8, 28u8, 255u8, true, true, true)
+    // Outer translucent gel
+    push_box(mut rc.white_batch, cam, x - hw, y, z - hw, x + hw, y + hh, z + hw, 0.0f32, 1.0f32, or_, og, ob, oa, true, true, true)
+}
+
+/// Syncs `Gpu.set_block_materials` for any retextured wood table or metal anvil.
+priv fn sync_retex(mut rc: TcRenderCache, w: TcWorld) needs { marrow.WorldRead, marrow.Gpu } {
+    if rc.retex_rev == w.revision { return }
+    rc.retex_rev = w.revision
+    let i: u64 = 0u64
+    while i < w.nodes.len() {
+        if !w.nodes[i].retex_id.is_empty() {
+            let pos: BlockCoord = w.nodes[i].pos
+            let mh: u64 = full_hash(w.nodes[i].retex_id)
+            let prev: u64 = rc.applied_retex.lookup(pos) ?? 0u64
+            if prev != mh {
+                let sid: u32 = marrow.WorldRead.item_to_block(mh) ?? 0u32
+                let slot: [marrow.BlockMaterialSlot; 1] = [marrow.BlockMaterialSlot {
+                    target_sprite_hash: 0u64, material_hash: mh, material_state_id: sid,
+                    match_kind: marrow.MAT_MATCH_TINT_INDEX, match_arg: 0u8,
+                    source_face: marrow.MAT_FACE_AUTO, pad: 0u8,
+                }]
+                if marrow.Gpu.set_block_materials(pos.dim, pos.x, pos.y, pos.z, slot, 0u32) {
+                    let _ = rc.applied_retex.insert(pos, mh)
+                }
+            }
+        }
+        i += 1u64
+    }
+}
+
+/// Renders all visible Tinkers' 3D fluids, pouring streams, items, AoE outline, and slime mobs.
+pub fn render_tc_world(
+    mut rc: TcRenderCache,
+    w: TcWorld,
+    cat: TcCatalog,
+    cfg: TcConfig,
+    dim: i32,
+    tick: u64,
+    aoe_boxes: [BlockCoord],
+    slimes: [(f64, f64, f64, u8)],
+) needs { marrow.WorldRead, marrow.Gpu, marrow.Assets, marrow.Data } {
+    sync_retex(mut rc, w)
+    let cam: marrow.CameraPose = marrow.Gpu.camera_pose()
+    let bi: u64 = 0u64
+    while bi < rc.fluid_batches.len() { rc.fluid_batches[bi].clear(); bi += 1u64 }
+    rc.white_batch.clear()
+    rc.items.clear()
+    rc.lines.clear()
+
+    let ni: u64 = 0u64
+    while ni < w.nodes.len() {
+        let pos: BlockCoord = w.nodes[ni].pos
+        if pos.dim == dim {
+            let bx: f64 = pos.x.to_f64()
+            let by: f64 = pos.y.to_f64()
+            let bz: f64 = pos.z.to_f64()
+            let dx: f64 = bx + 0.5f64 - cam.x
+            let dy: f64 = by + 0.5f64 - cam.y
+            let dz: f64 = bz + 0.5f64 - cam.z
+            if dx*dx + dy*dy + dz*dz <= RND_MAX_DIST_SQ {
+                let k: NodeKind = w.nodes[ni].kind
+                if k == .Smeltery || k == .Foundry {
+                    if w.nodes[ni].in_structure {
+                        let mn: BlockCoord = w.nodes[ni].mb_min
+                        let mx: BlockCoord = w.nodes[ni].mb_max
+                        let x0: f64 = mn.x.to_f64() + 0.004f64
+                        let z0: f64 = mn.z.to_f64() + 0.004f64
+                        let x1: f64 = (mx.x + 1i32).to_f64() - 0.004f64
+                        let z1: f64 = (mx.z + 1i32).to_f64() - 0.004f64
+                        let y_base: f64 = mn.y.to_f64() + 0.004f64
+                        let y_span: f64 = (mx.y - mn.y + 1i32).to_f64() - 0.06f64
+                        let tk: MultiTank = w.nodes[ni].tank
+                        if tk.count > 0u8 && tk.capacity > 0i64 && y_span > 0.0f64 {
+                            let cur_y: f64 = y_base
+                            let li: u64 = 0u64
+                            while li < tk.count.to_u64() {
+                                let fs: FluidStack = tk.layers[li]
+                                let frac: f64 = fs.amount.to_f64() / tk.capacity.to_f64()
+                                let lh: f64 = std.num.max(0.06f64, frac * y_span)
+                                let ny: f64 = std.num.min(y_base + y_span, cur_y + lh)
+                                let is_top: bool = li + 1u64 == tk.count.to_u64()
+                                emit_fluid_box(mut rc, cat, cam, tick, fs.fluid_hash, x0, cur_y, z0, x1, ny, z1, 245u8, is_top, li == 0u64, true)
+                                cur_y = ny
+                                li += 1u64
+                            }
+                        }
+                        // Render melting items inside the smeltery/foundry interior
+                        if cfg.render_world_items {
+                            let wx: i32 = std.num.max(1i32, mx.x - mn.x + 1i32)
+                            let wz: i32 = std.num.max(1i32, mx.z - mn.z + 1i32)
+                            let s: u64 = 0u64
+                            let sl: u64 = std.num.min(w.nodes[ni].items.len(), 36u64)
+                            while s < sl {
+                                let it: TcStack = w.nodes[ni].items[s]
+                                if !it.is_empty() {
+                                    let si: i32 = s.to_i32()
+                                    let ix: i32 = si % wx
+                                    let iz: i32 = (si / wx) % wz
+                                    let iy: i32 = si / (wx * wz)
+                                    push_world_item(mut rc.items, it, (mn.x + ix).to_f64() + 0.5f64, (mn.y + iy).to_f64() + 0.35f64, (mn.z + iz).to_f64() + 0.5f64, 0.55f32, false, w.nodes[ni].active)
+                                }
+                                s += 1u64
+                            }
+                        }
+                    }
+                } else if k == .Tank || k == .CastingTank {
+                    let bot: FluidStack = w.nodes[ni].tank.bottom()
+                    let cap: i64 = w.nodes[ni].tank.capacity
+                    if !bot.is_empty() && cap > 0i64 {
+                        let frac: f64 = std.num.clamp(bot.amount.to_f64() / cap.to_f64(), 0.04f64, 1.0f64)
+                        let is_lan: bool = cap == CAP_LANTERN
+                        if is_lan {
+                            emit_fluid_box(mut rc, cat, cam, tick, bot.fluid_hash, bx + 0.34f64, by + 0.08f64, bz + 0.34f64, bx + 0.66f64, by + 0.08f64 + frac * 0.38f64, bz + 0.66f64, 240u8, true, true, true)
+                        } else {
+                            emit_fluid_box(mut rc, cat, cam, tick, bot.fluid_hash, bx + 0.02f64, by + 0.02f64, bz + 0.02f64, bx + 0.98f64, by + 0.02f64 + frac * 0.94f64, bz + 0.98f64, 240u8, true, true, true)
+                        }
+                    }
+                } else if k == .Melter || k == .Alloyer {
+                    let bot: FluidStack = w.nodes[ni].tank.bottom()
+                    let cap: i64 = w.nodes[ni].tank.capacity
+                    if !bot.is_empty() && cap > 0i64 {
+                        let frac: f64 = std.num.clamp(bot.amount.to_f64() / cap.to_f64(), 0.06f64, 1.0f64)
+                        emit_fluid_box(mut rc, cat, cam, tick, bot.fluid_hash, bx + 0.14f64, by + 0.14f64, bz + 0.14f64, bx + 0.86f64, by + 0.14f64 + frac * 0.72f64, bz + 0.86f64, 245u8, true, true, true)
+                    }
+                    if k == .Melter && cfg.render_world_items {
+                        let s: u64 = 0u64
+                        while s < w.nodes[ni].items.len() && s < 3u64 {
+                            let it: TcStack = w.nodes[ni].items[s]
+                            if !it.is_empty() {
+                                let ox: f64 = 0.28f64 + s.to_f64() * 0.22f64
+                                push_world_item(mut rc.items, it, bx + ox, by + 0.55f64, bz + 0.5f64, 0.35f32, false, w.nodes[ni].active)
+                            }
+                            s += 1u64
+                        }
+                    }
+                } else if k == .Faucet {
+                    if w.nodes[ni].pouring && w.nodes[ni].pour_fluid != 0u64 {
+                        let fh: u64 = w.nodes[ni].pour_fluid
+                        let fac: u8 = w.nodes[ni].facing
+                        // Horizontal spout ribbon from back wall to center + vertical pouring stream down into block below!
+                        let (sx0, sz0, sx1, sz1): (f64, f64, f64, f64) = match fac {
+                            2u8 => (0.375f64, 0.50f64, 0.625f64, 1.00f64), // facing north, attached south
+                            3u8 => (0.375f64, 0.00f64, 0.625f64, 0.50f64), // facing south, attached north
+                            4u8 => (0.50f64, 0.375f64, 1.00f64, 0.625f64), // facing west, attached east
+                            5u8 => (0.00f64, 0.375f64, 0.50f64, 0.625f64), // facing east, attached west
+                            _   => (0.375f64, 0.375f64, 0.625f64, 0.625f64),
+                        }
+                        emit_fluid_box(mut rc, cat, cam, tick, fh, bx + sx0, by + 0.375f64, bz + sz0, bx + sx1, by + 0.56f64, bz + sz1, 250u8, true, true, true)
+                        // Determine stream bottom Y from block below (table=by-0.06, basin=by-0.75, tank=by-0.95)
+                        let below: BlockCoord = pos.offset(0i32, -1i32, 0i32)
+                        let drop_y: f64 = match w.find(below) {
+                            .Some(bi2) => match w.nodes[bi2].kind {
+                                .CastingTable => by - 0.05f64,
+                                .CastingBasin => by - 0.72f64,
+                                .Channel => by - 0.62f64,
+                                _ => by - 0.85f64,
+                            },
+                            .None => by - 0.05f64,
+                        }
+                        let (vx0, vz0, vx1, vz1): (f64, f64, f64, f64) = match fac {
+                            2u8 => (0.40f64, 0.44f64, 0.60f64, 0.64f64),
+                            3u8 => (0.40f64, 0.36f64, 0.60f64, 0.56f64),
+                            4u8 => (0.44f64, 0.40f64, 0.64f64, 0.60f64),
+                            5u8 => (0.36f64, 0.40f64, 0.56f64, 0.60f64),
+                            _   => (0.40f64, 0.40f64, 0.60f64, 0.60f64),
+                        }
+                        emit_fluid_box(mut rc, cat, cam, tick, fh, bx + vx0, drop_y, bz + vz0, bx + vx1, by + 0.56f64, bz + vz1, 250u8, true, true, true)
+                    }
+                } else if k == .Channel {
+                    let bot: FluidStack = w.nodes[ni].tank.bottom()
+                    if !bot.is_empty() {
+                        emit_fluid_box(mut rc, cat, cam, tick, bot.fluid_hash, bx + 0.25f64, by + 0.32f64, bz + 0.25f64, bx + 0.75f64, by + 0.48f64, bz + 0.75f64, 240u8, true, true, true)
+                        if w.nodes[ni].ch_down {
+                            emit_fluid_box(mut rc, cat, cam, tick, bot.fluid_hash, bx + 0.40f64, by - 0.10f64, bz + 0.40f64, bx + 0.60f64, by + 0.32f64, bz + 0.60f64, 240u8, false, true, true)
+                        }
+                    }
+                } else if k == .CastingTable {
+                    if cfg.render_world_items && w.nodes[ni].items.len() >= 2u64 {
+                        if !w.nodes[ni].items[0u64].is_empty() {
+                            push_world_item(mut rc.items, w.nodes[ni].items[0u64], bx + 0.5f64, by + 0.955f64, bz + 0.5f64, 0.82f32, true, false)
+                        }
+                        if !w.nodes[ni].items[1u64].is_empty() {
+                            push_world_item(mut rc.items, w.nodes[ni].items[1u64], bx + 0.5f64, by + 0.985f64, bz + 0.5f64, 0.78f32, true, false)
+                        }
+                    }
+                    let bot: FluidStack = w.nodes[ni].tank.bottom()
+                    let cj: CastJob = w.nodes[ni].cast
+                    if !bot.is_empty() && cj.target_mb > 0i64 {
+                        let frac: f64 = std.num.clamp(bot.amount.to_f64() / cj.target_mb.to_f64(), 0.15f64, 1.0f64)
+                        let fade: u8 = if cj.cool_total > 0i32 && cj.cool_ticks > 0i32 {
+                            let rem: i32 = std.num.max(60i32, 245i32 - (cj.cool_ticks * 160i32) / cj.cool_total)
+                            rem.to_u8()
+                        } else { 245u8 }
+                        emit_fluid_box(mut rc, cat, cam, tick, bot.fluid_hash, bx + 0.07f64, by + 0.938f64, bz + 0.07f64, bx + 0.93f64, by + 0.938f64 + frac * 0.058f64, bz + 0.93f64, fade, true, false, true)
+                    }
+                } else if k == .CastingBasin {
+                    if cfg.render_world_items && w.nodes[ni].items.len() >= 2u64 {
+                        if !w.nodes[ni].items[0u64].is_empty() {
+                            push_world_item(mut rc.items, w.nodes[ni].items[0u64], bx + 0.5f64, by + 0.62f64, bz + 0.5f64, 0.74f32, false, false)
+                        }
+                        if !w.nodes[ni].items[1u64].is_empty() {
+                            push_world_item(mut rc.items, w.nodes[ni].items[1u64], bx + 0.5f64, by + 0.62f64, bz + 0.5f64, 0.74f32, false, false)
+                        }
+                    }
+                    let bot: FluidStack = w.nodes[ni].tank.bottom()
+                    let cj: CastJob = w.nodes[ni].cast
+                    if !bot.is_empty() && cj.target_mb > 0i64 {
+                        let frac: f64 = std.num.clamp(bot.amount.to_f64() / cj.target_mb.to_f64(), 0.08f64, 1.0f64)
+                        let fade: u8 = if cj.cool_total > 0i32 && cj.cool_ticks > 0i32 {
+                            std.num.max(60i32, 245i32 - (cj.cool_ticks * 160i32) / cj.cool_total).to_u8()
+                        } else { 245u8 }
+                        emit_fluid_box(mut rc, cat, cam, tick, bot.fluid_hash, bx + 0.13f64, by + 0.255f64, bz + 0.13f64, bx + 0.87f64, by + 0.255f64 + frac * 0.70f64, bz + 0.87f64, fade, true, false, true)
+                    }
+                } else if k == .CraftingStation && cfg.render_world_items {
+                    let s: u64 = 0u64
+                    while s < w.nodes[ni].items.len() && s < 9u64 {
+                        let it: TcStack = w.nodes[ni].items[s]
+                        if !it.is_empty() {
+                            let gx: f64 = (s % 3u64).to_f64()
+                            let gz: f64 = (s / 3u64).to_f64()
+                            push_world_item(mut rc.items, it, bx + 0.26f64 + gx * 0.24f64, by + 1.02f64, bz + 0.26f64 + gz * 0.24f64, 0.22f32, true, false)
+                        }
+                        s += 1u64
+                    }
+                } else if (k == .TinkerStation || k == .TinkersAnvil || k == .ScorchedAnvil || k == .PartBuilder || k == .ModifierWorktable) && cfg.render_world_items {
+                    if !w.nodes[ni].items.is_empty() && !w.nodes[ni].items[0u64].is_empty() {
+                        push_world_item(mut rc.items, w.nodes[ni].items[0u64], bx + 0.5f64, by + 1.025f64, bz + 0.5f64, 0.52f32, true, false)
+                    }
+                    let s: u64 = 1u64
+                    while s < w.nodes[ni].items.len() && s < 5u64 {
+                        let it: TcStack = w.nodes[ni].items[s]
+                        if !it.is_empty() {
+                            let ox: f64 = if s == 1u64 || s == 3u64 { 0.24f64 } else { 0.76f64 }
+                            let oz: f64 = if s <= 2u64 { 0.24f64 } else { 0.76f64 }
+                            push_world_item(mut rc.items, it, bx + ox, by + 1.02f64, bz + oz, 0.28f32, true, false)
+                        }
+                        s += 1u64
+                    }
+                }
+            }
+        }
+        ni += 1u64
+    }
+
+    // 3D slime mobs
+    let si: u64 = 0u64
+    while si < slimes.len() {
+        let (sx, sy, sz, sk) = slimes[si]
+        push_slime_mob(mut rc, cam, sx, sy, sz, sk, tick)
+        si += 1u64
+    }
+
+    // 3D AoE outline
+    if cfg.render_aoe_outline {
+        let ai: u64 = 0u64
+        while ai < aoe_boxes.len() {
+            let bp: BlockCoord = aoe_boxes[ai]
+            let x0: f64 = bp.x.to_f64() - 0.004f64
+            let y0: f64 = bp.y.to_f64() - 0.004f64
+            let z0: f64 = bp.z.to_f64() - 0.004f64
+            push_wire_box(mut rc.lines, cam, x0, y0, z0, x0 + 1.008f64, y0 + 1.008f64, z0 + 1.008f64, 0x0000_00AAu32)
+            ai += 1u64
+        }
+    }
+
+    // Flush GPU batches
+    bi = 0u64
+    while bi < rc.fluid_batches.len() {
+        if !rc.fluid_batches[bi].indices.is_empty() && rc.fluid_tex[bi].tex_id != 0u32 {
+            let _ = marrow.Gpu.vfx_draw(marrow.GPU_MAT_VFX_ALPHA, rc.fluid_tex[bi].tex_id, rc.fluid_batches[bi].verts.view_of(), rc.fluid_batches[bi].indices.view_of())
+        }
+        bi += 1u64
+    }
+    if !rc.white_batch.indices.is_empty() && rc.tex_white != 0u32 {
+        let _ = marrow.Gpu.vfx_draw(marrow.GPU_MAT_VFX_ALPHA, rc.tex_white, rc.white_batch.verts.view_of(), rc.white_batch.indices.view_of())
+    }
+    if !rc.items.is_empty() {
+        let _ = marrow.Gpu.world_item_draw(rc.items.view_of())
+    }
+    if !rc.lines.is_empty() {
+        marrow.Gpu.line_draw(rc.lines.view_of(), false)
+    }
+}

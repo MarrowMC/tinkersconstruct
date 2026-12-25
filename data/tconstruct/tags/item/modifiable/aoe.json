@@ -1,0 +1,26 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:modifiable/armor/boots",
+    "tconstruct:broad_axe",
+    "tconstruct:cleaver",
+    "tconstruct:earth_staff",
+    "tconstruct:ender_staff",
+    "tconstruct:excavator",
+    "tconstruct:flint_and_brick",
+    "tconstruct:hand_axe",
+    "tconstruct:ichor_staff",
+    "tconstruct:kama",
+    "tconstruct:mattock",
+    "tconstruct:melting_pan",
+    "tconstruct:minotaur_axe",
+    "tconstruct:pickadze",
+    "tconstruct:pickaxe",
+    "tconstruct:scythe",
+    "tconstruct:sky_staff",
+    "tconstruct:sledge_hammer",
+    "tconstruct:sword",
+    "tconstruct:vein_hammer",
+    "tconstruct:war_pick"
+  ]
+}

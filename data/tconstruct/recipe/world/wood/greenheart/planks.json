@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    "#tconstruct:greenheart_logs"
+  ],
+  "result": {
+    "id": "tconstruct:greenheart_planks",
+    "count": 4
+  },
+  "group": "planks"
+}

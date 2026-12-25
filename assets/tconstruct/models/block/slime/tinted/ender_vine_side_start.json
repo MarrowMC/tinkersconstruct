@@ -1,0 +1,8 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "tconstruct:block/slime/tinted/ender_vine",
+    "vine": "tconstruct:block/slime/tinted/ender_vine"
+  },
+  "parent": "tconstruct:block/slime/vine/side"
+}

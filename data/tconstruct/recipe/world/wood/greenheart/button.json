@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "tconstruct:greenheart_planks"
+  ],
+  "result": {
+    "id": "tconstruct:greenheart_button"
+  },
+  "group": "wooden_button"
+}

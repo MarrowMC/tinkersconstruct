@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "tconstruct:cinderslime_ingot"
+  ],
+  "result": {
+    "id": "tconstruct:cinderslime_nugget",
+    "count": 9
+  },
+  "group": "tconstruct:cinderslime_nugget"
+}

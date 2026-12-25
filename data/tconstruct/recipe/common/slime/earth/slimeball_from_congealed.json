@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "tconstruct:earth_congealed_slime"
+  ],
+  "result": {
+    "id": "minecraft:slime_ball",
+    "count": 4
+  },
+  "group": "tconstruct:slime_balls"
+}

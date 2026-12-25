@@ -1,0 +1,47 @@
+{
+  "display": {
+    "icon": {
+      "id": "tconstruct:tinkers_anvil"
+    },
+    "title": {
+      "translate": "advancements.tconstruct.smeltery.tinkers_anvil.title"
+    },
+    "description": {
+      "translate": "advancements.tconstruct.smeltery.tinkers_anvil.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "crafted_nether": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:scorched_anvil"
+          }
+        ]
+      }
+    },
+    "crafted_overworld": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "tconstruct:tinkers_anvil"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "crafted_overworld",
+      "crafted_nether"
+    ]
+  ],
+  "sends_telemetry_event": false,
+  "parent": "tconstruct:smeltery/structure"
+}

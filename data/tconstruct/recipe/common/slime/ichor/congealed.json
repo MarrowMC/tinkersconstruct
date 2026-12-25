@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "#tconstruct:slimeball/ichor"
+  },
+  "result": {
+    "id": "tconstruct:ichor_congealed_slime"
+  },
+  "group": "tconstruct:congealed_slime"
+}

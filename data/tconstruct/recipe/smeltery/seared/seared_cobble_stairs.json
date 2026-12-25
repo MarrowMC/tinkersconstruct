@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "B  ",
+    "BB ",
+    "BBB"
+  ],
+  "key": {
+    "B": "tconstruct:seared_cobble"
+  },
+  "result": {
+    "id": "tconstruct:seared_cobble_stairs",
+    "count": 4
+  },
+  "group": "tconstruct:seared_cobble_stairs"
+}

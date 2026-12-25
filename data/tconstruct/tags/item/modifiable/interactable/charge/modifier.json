@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "#tconstruct:modifiable/interactable/right",
+    "#tconstruct:modifiable/shields",
+    "tconstruct:swasher"
+  ]
+}

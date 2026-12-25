@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:flint_and_steel",
+    "minecraft:iron_shovel",
+    "minecraft:shield"
+  ]
+}
