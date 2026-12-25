@@ -1,9 +1,9 @@
 # Tinkers' Construct Parity Manifest (`v3.12.1.231`)
 
 - **Upstream:** `SlimeKnights/TinkersConstruct` tag `v3.12.1.231` (MC `1.20.1`, commit `a5a0324954f71b7620f766fadea0a0adf2984ae0`, MIT)
-- **Target:** Standalone Marrow (`marrow 0.3.9`, `snap-30d8d08f`, `SDK_SCHEMA_HASH = 0xACCAB7379BCAAB85`, Blood `0.0.22`) on unmodified vanilla Minecraft `26.4.1`
+- **Target:** Standalone Marrow (`marrow 0.3.10` / `snap-ea87bda8`, `SDK_SCHEMA_HASH = 0xAB1CF759741AB108`, Blood `0.0.22`) on unmodified vanilla Minecraft `26.4.1`
 - **Mod ID / Repo / Namespace:** `tinkersconstruct` / `MarrowMC/tinkersconstruct` / `tconstruct`
-- **Overall status:** `SHIPPED` (`v0.0.1` pre-release; `37/37` subsystem rows `done`, `0` `blocked`, `0` `todo`)
+- **Overall status:** `SHIPPED` (`v0.0.2` pre-release; `37/37` subsystem rows `done`, `0` `blocked`, `0` `todo`)
 
 ## Upstream Counts vs Ported
 
@@ -65,7 +65,7 @@
 | `TOL-07` | Combat/trait/attribute modifiers (`dagger` i-frames, sweep, `enderference`, `TinkerAttributes`, effect immunities) | `done` | `MITX_FLAG_CAN_SWEEP`, `entity_set_invulnerable_time`, `EFF_FLAG_PREVENT_TELEPORT`, `.LivingDamaged`, `.EffectApply` (all 7 immunities incl. `mithridatism`), `TRAIT_STAT_*` (`USE_ITEM_SPEED_MULT`, `BOUNCY`, `JUMP_COUNT`, `PROTECTION_CAP`, `CRITICAL_DAMAGE_MULT`, `KNOCKBACK_MULT`, `GOOD/BAD_EFFECT_DURATION_MULT`), dupe-free `autosmelt` |
 | `TOL-08` | Component-bearing `CreativeModeTab` variants (parts x mats, showcase tools, `creative_slot`, `copper_can`, filled tanks) | `done` | Tick-sliced `Ui.creative_tab_set_stacks` (stays within the 256 KiB `MCD1` delta ring; `MAX_CREATIVE_TAB_STACKS = 2048`) |
 | `WLD-01` | `cobalt_ore`, 13 metal sets, 4 slimewood sets + signs, slime geodes, slime islands, sapling growth | `done` | Deterministic `on_chunk_gen` + `grow_slime_tree` |
-| `WLD-02` | `sky_slime`, `ender_slime`, `terracube` + 3 spawn eggs | `done` | `ENT_BASE_SLIME` (`MENX`) with dynamic size/splitting, custom particles, `MSEG` spawn eggs, and `MSPN` spawn placements (note: `26.4.1` removed `Biome.getMobSettings()`; vanilla-biome ambient spawn-list injection is tracked in `MarrowMC/marrow#914`) |
+| `WLD-02` | `sky_slime`, `ender_slime`, `terracube` + 3 spawn eggs | `done` | `ENT_BASE_SLIME` (`MENX`) with dynamic size/splitting, custom particles, `MSEG` spawn eggs, additive `data/tconstruct/marrow_worldgen/biome_modifiers.json` `add_spawns` (`sky_slime` 100/2..4 in `#minecraft:is_overworld`, `ender_slime` 10/2..4 in `#minecraft:is_end`, `terracube` 10/2..4 in `#minecraft:is_overworld` excluding `mushroom_fields` and `deep_dark`), `MSPN` predicates (`SPAWN_PRED_ANY_LIGHT_MONSTER` / `SPAWN_PRED_MONSTER`), and `.EntitySpawn` `SlimePlacementPredicate` (`#tconstruct:slime_spawn/{sky,ender}`) |
 | `WLD-03` | 9 mob heads + 9 wall heads (`TinkerHeadType`) | `done` | `BLOCK_BASE_SKULL` (`MSKL`) with 16-rotation floor heads, wall heads, and `minecraft:special` `minecraft:head` item models |
 | `WLD-04` | `clear_glass`, 16 stained, `soul_glass`, `seared_glass`, `scorched_glass`, `clear_tinted_glass` | `done` | 47 `marrow:connected` CTM descriptors (25 glass blocks + 22 panes), 240 pre-tinted stained CTM PNGs, `MBLX_SKIP_SAME_NEIGHBOR`, and `MBX2_LIGHT_DAMPEN_FULL` on `clear_tinted_glass` |
 | `WLD-05` | `sky_slime` / `ichor_slime` / `ender_slime` piston stickiness + slime foliage tint + `FlowerPotBlock` | `done` | `MBX2` `STICKY_ALL` (`sky_slime`), `STICKY_NOT_SELF` (`ichor_slime`), `STICKY_SELF_ONLY` (`ender_slime`); 70 pre-tinted slime foliage PNGs; 10 `BLOCK_BASE_FLOWER_POT` blocks with live vanilla pot insertion |
@@ -78,6 +78,5 @@
 
 ## Known 26.4.1 Host Notes
 
-- **Vanilla-biome ambient slime spawns:** Minecraft `26.4.1` removed `Biome.getMobSettings()`. `sky_slime`, `ender_slime`, and `terracube` register `MSPN` `SpawnPlacements`, `MSEG` spawn eggs, and full `ENT_BASE_SLIME` behavior; injecting entries directly into vanilla biome ambient spawn tables is tracked in `MarrowMC/marrow#914`.
 - **Terracube cube model:** `terracube` uses `ENT_BASE_SLIME`'s 8x8x8 outer clay shell (with upstream's `LavaSlimeModel` eye pixels mapped onto the front face) over its water core rather than a segmented `LavaSlimeModel` accordion jump.
 - **Fancy item frame borders:** All 6 `*_item_frame` entities enforce their `MENX` behavior flags (`HIDE_WHEN_OCCUPIED`, `FULL_BRIGHT`, `ROTATIONS_16`, `REVERSE_ROTATION`, `EXPLOSION_IMMUNE`, `SHOW_NAME_ALWAYS`) on top of the vanilla item-frame border renderer.

@@ -640,3 +640,41 @@ test "SimHost Pillar Q: effect immunity, efln_ball projectile event, and filled 
         reset_live_state()
     }
 }
+test "slime spawn surface predicates match slime_spawn tags" {
+    assert floor_f64_i32(0.5f64) == 0i32
+    assert floor_f64_i32(-0.1f64) == -1i32
+    assert floor_f64_i32(-3.0f64) == -3i32
+    assert floor_f64_i32(-3.7f64) == -4i32
+
+    let sky_ids: [str; 7] = [
+        "sky_sky_slime_grass", "sky_earth_slime_grass", "sky_ender_slime_grass",
+        "sky_ichor_slime_grass", "sky_vanilla_slime_grass",
+        "budding_sky_slime_crystal", "sky_slime_crystal_block",
+    ]
+    let i: u64 = 0u64
+    while i < 7u64 {
+        let h: u64 = tc_hash(sky_ids[i])
+        assert is_sky_slime_spawn_block(h)
+        assert !is_ender_slime_spawn_block(h)
+        i += 1u64
+    }
+
+    let end_ids: [str; 7] = [
+        "ender_ender_slime_grass", "ender_earth_slime_grass", "ender_ichor_slime_grass",
+        "ender_sky_slime_grass", "ender_vanilla_slime_grass",
+        "budding_ender_slime_crystal", "ender_slime_crystal_block",
+    ]
+    let j: u64 = 0u64
+    while j < 7u64 {
+        let h: u64 = tc_hash(end_ids[j])
+        assert is_ender_slime_spawn_block(h)
+        assert !is_sky_slime_spawn_block(h)
+        j += 1u64
+    }
+
+    assert !is_sky_slime_spawn_block(full_hash("minecraft:grass_block"))
+    assert !is_sky_slime_spawn_block(full_hash("minecraft:stone"))
+    assert !is_sky_slime_spawn_block(0u64)
+    assert !is_ender_slime_spawn_block(full_hash("minecraft:end_stone"))
+    assert !is_ender_slime_spawn_block(0u64)
+}

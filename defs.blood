@@ -686,7 +686,7 @@ priv fn register_tc_item_ext2(mut b: content.ContentPackBuilder, id: str) {
     if any { b.set_item_ext2(TC_NS, id, e2) }
 }
 
-priv fn add_slime_mob(mut b: content.ContentPackBuilder, id: str, hp: f32, dmg: f32, speed: f32, range: u16, extra_flags: u32) {
+priv fn add_slime_mob(mut b: content.ContentPackBuilder, id: str, hp: f32, dmg: f32, speed: f32, range: u16, extra_flags: u32, spawn_pred: u8) {
     b.add_entity(TC_NS, id, content.EntityDef {
         id_hash: 0u64, name_off: 0u32, name_len: 0u32,
         width: 0.52f32, height: 0.52f32, eye_height: 0.325f32,
@@ -697,7 +697,7 @@ priv fn add_slime_mob(mut b: content.ContentPackBuilder, id: str, hp: f32, dmg: 
         model_id: 0u32,
     })
     let _ = b.set_entity_slime(TC_NS, id, "tconstruct:textures/entity/${id}.png", "tconstruct:${id}", extra_flags, 0u32, 2u8)
-    b.set_spawn_placement(TC_NS, id, content.SPAWN_PLACE_ON_GROUND, content.SPAWN_HM_MOTION_BLOCKING_NO_LEAVES, content.SPAWN_PRED_MOB)
+    b.set_spawn_placement(TC_NS, id, content.SPAWN_PLACE_ON_GROUND, content.SPAWN_HM_MOTION_BLOCKING_NO_LEAVES, spawn_pred)
 }
 
 priv fn add_proj_def(mut b: content.ContentPackBuilder, id: str, w: f32, h: f32, dmg: f32) {
@@ -795,9 +795,9 @@ pub fn build_content_defs() -> Vec<u8> {
     register_blocks(mut b)
 
     // 23 entities: 3 ENT_BASE_SLIME + 4 thrown gadgets + 6 ranged/fluid projectiles + 4 armor stands + 6 item frames
-    add_slime_mob(mut b, "sky_slime", 16.0f32, 3.0f32, 0.3f32, 20u16, 0u32)
-    add_slime_mob(mut b, "ender_slime", 20.0f32, 4.0f32, 0.32f32, 32u16, 0u32)
-    add_slime_mob(mut b, "terracube", 16.0f32, 3.0f32, 0.25f32, 16u16, 0u32)
+    add_slime_mob(mut b, "sky_slime", 16.0f32, 3.0f32, 0.3f32, 20u16, 0u32, content.SPAWN_PRED_ANY_LIGHT_MONSTER)
+    add_slime_mob(mut b, "ender_slime", 20.0f32, 4.0f32, 0.32f32, 32u16, 0u32, content.SPAWN_PRED_ANY_LIGHT_MONSTER)
+    add_slime_mob(mut b, "terracube", 16.0f32, 3.0f32, 0.25f32, 16u16, 0u32, content.SPAWN_PRED_MONSTER)
     add_thrown(mut b, "glow_ball", 0.0f32, 0.03f32, true)
     add_thrown(mut b, "efln_ball", 0.0f32, 0.03f32, false)
     add_thrown(mut b, "flint_shuriken", 4.0f32, 0.01f32, false)

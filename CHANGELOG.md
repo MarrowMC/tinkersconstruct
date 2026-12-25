@@ -2,6 +2,20 @@
 
 All notable changes to `MarrowMC/tinkersconstruct` are documented here.
 
+## 2026-12-26 v0.0.2
+
+### Highlights
+
+- **Natural biome spawning for all three Tinkers' slimes:** Skyslime, Enderslime, and Terracube now join vanilla and modded biome spawn tables additively via `data/tconstruct/marrow_worldgen/biome_modifiers.json` (`marrow:add_spawns`), without overriding vanilla biome files (closing the `MarrowMC/marrow#914` follow-up after `MarrowMC/marrow#924`).
+
+### World and Spawning
+
+#### Improvements
+
+- Added upstream `v3.12.1.231` `add_spawns` entries: Skyslime in `#minecraft:is_overworld` (weight `100`, group `2..4`), Enderslime in `#minecraft:is_end` (weight `10`, group `2..4`), and Terracube in `#minecraft:is_overworld` excluding `minecraft:mushroom_fields` and `minecraft:deep_dark` (weight `10`, group `2..4`).
+- Matched upstream spawn placement rules: Skyslime and Enderslime use `SPAWN_PRED_ANY_LIGHT_MONSTER` plus `on_entity_spawn` surface filtering to `#tconstruct:slime_spawn/sky` and `#tconstruct:slime_spawn/ender` (so they spawn on slime grass and slime crystals instead of flooding plain grass, while spawners, spawn eggs, and commands still work anywhere), and Terracube uses `SPAWN_PRED_MONSTER` (darkness and non-Peaceful checks).
+- Added `/tconstruct spawns` to report active Tinkers' slime spawn weights and group counts at the caller's position.
+
 ## 2026-12-26 v0.0.1
 
 ### Highlights
