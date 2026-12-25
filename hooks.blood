@@ -3025,7 +3025,7 @@ pub fn on_command_exec() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrit
     let sub: str = if tok.len() >= 2u64 { tok[1u64].clone() } else { "help".clone() }
 
     if sub == "help" {
-        msg_player(pid, "Tinkers' Construct: /tconstruct [help|config|stats|smeltery|modifiers|materials|slots|durability|give|reload]", false)
+        msg_player(pid, "Tinkers' Construct: /tconstruct [help|config|stats|smeltery|spawns|modifiers|materials|slots|durability|give|reload]", false)
         return
     }
     if sub == "config" {
@@ -3050,6 +3050,35 @@ pub fn on_command_exec() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrit
             i += 1u64
         }
         msg_player(pid, "Nodes: ${sl[0u64].world.nodes.len()}, formed smelteries/foundries: ${formed}", false)
+        return
+    }
+    if sub == "spawns" {
+        let dim: i32 = if pid != 0u32 { marrow.WorldRead.player_dim(pid) } else { 0i32 }
+        let bx: i32 = 0i32
+        let by: i32 = 64i32
+        let bz: i32 = 0i32
+        if pid != 0u32 && (marrow.WorldRead.player_pose(pid) is .Some((pp, _py, _pt))) {
+            bx = floor_f64_i32(pp.x)
+            by = floor_f64_i32(pp.y)
+            bz = floor_f64_i32(pp.z)
+        }
+        let entries: Vec<marrow.MobSpawnEntry> = Vec.filled<marrow.MobSpawnEntry>(128u64, marrow.mob_spawn_entry_empty())
+        let cnt: u32 = marrow.WorldRead.biome_mobs_at(dim, bx, by, bz, marrow.MOB_CAT_MONSTER, mut entries.view_of_mut())
+        let h_sky: u64 = std.hash.xxh64("tconstruct:sky_slime", 0u64)
+        let h_end: u64 = std.hash.xxh64("tconstruct:ender_slime", 0u64)
+        let h_ter: u64 = std.hash.xxh64("tconstruct:terracube", 0u64)
+        let s_sky: str = "none".clone()
+        let s_end: str = "none".clone()
+        let s_ter: str = "none".clone()
+        let i: u64 = 0u64
+        while i < cnt.to_u64() && i < entries.len() {
+            let e: marrow.MobSpawnEntry = entries[i]
+            if e.type_hash == h_sky { s_sky = "${e.weight}(${e.min_count}..${e.max_count})" }
+            else if e.type_hash == h_end { s_end = "${e.weight}(${e.min_count}..${e.max_count})" }
+            else if e.type_hash == h_ter { s_ter = "${e.weight}(${e.min_count}..${e.max_count})" }
+            i += 1u64
+        }
+        msg_player(pid, "Spawns dim=${dim} (${bx},${by},${bz}) total=${cnt} sky_slime=${s_sky} ender_slime=${s_end} terracube=${s_ter}", false)
         return
     }
     if sub == "reload" {
@@ -3818,5 +3847,60 @@ priv fn cache_node_metas(mut st: TcLiveState, ni: u64) needs { marrow.WorldRead 
             }
         }
         s += 1u64
+    }
+}
+
+/// Floors a finite `f64` world coordinate to `i32` (matching `Mth.floor` for negative values).
+@budget(max_heap_allocs: 0)
+pub fn floor_f64_i32(v: f64) -> i32 {
+    let i: i32 = v.to_i32()
+    if v < i.to_f64() { i - 1i32 } else { i }
+}
+
+/// Returns `true` when `block_hash` matches `#tconstruct:slime_spawn/sky`.
+@budget(max_heap_allocs: 0)
+pub fn is_sky_slime_spawn_block(block_hash: u64) -> bool {
+    block_hash == std.hash.xxh64("tconstruct:sky_sky_slime_grass", 0u64)
+        || block_hash == std.hash.xxh64("tconstruct:sky_earth_slime_grass", 0u64)
+        || block_hash == std.hash.xxh64("tconstruct:sky_ender_slime_grass", 0u64)
+        || block_hash == std.hash.xxh64("tconstruct:sky_ichor_slime_grass", 0u64)
+        || block_hash == std.hash.xxh64("tconstruct:sky_vanilla_slime_grass", 0u64)
+        || block_hash == std.hash.xxh64("tconstruct:budding_sky_slime_crystal", 0u64)
+        || block_hash == std.hash.xxh64("tconstruct:sky_slime_crystal_block", 0u64)
+}
+
+/// Returns `true` when `block_hash` matches `#tconstruct:slime_spawn/ender`.
+@budget(max_heap_allocs: 0)
+pub fn is_ender_slime_spawn_block(block_hash: u64) -> bool {
+    block_hash == std.hash.xxh64("tconstruct:ender_ender_slime_grass", 0u64)
+        || block_hash == std.hash.xxh64("tconstruct:ender_earth_slime_grass", 0u64)
+        || block_hash == std.hash.xxh64("tconstruct:ender_ichor_slime_grass", 0u64)
+        || block_hash == std.hash.xxh64("tconstruct:ender_sky_slime_grass", 0u64)
+        || block_hash == std.hash.xxh64("tconstruct:ender_vanilla_slime_grass", 0u64)
+        || block_hash == std.hash.xxh64("tconstruct:budding_ender_slime_crystal", 0u64)
+        || block_hash == std.hash.xxh64("tconstruct:ender_slime_crystal_block", 0u64)
+}
+
+/// Enforces upstream `SlimePlacementPredicate` for natural `sky_slime` and `ender_slime` spawns
+/// (restricting ambient spawns to `#tconstruct:slime_spawn/{sky,ender}` while allowing spawners,
+/// spawn eggs, and commands anywhere).
+pub fn on_entity_spawn() needs { marrow.Core, marrow.WorldRead } {
+    let .Some(ev) = marrow.WorldRead.entity_spawn_event() else { return }
+    if ev.kind != marrow.SPAWN_KIND_CHECK { return }
+    if ev.reason != marrow.SPAWN_REASON_NATURAL
+        && ev.reason != marrow.SPAWN_REASON_CHUNK_GENERATION
+        && ev.reason != marrow.SPAWN_REASON_STRUCTURE {
+        return
+    }
+    let is_sky: bool = ev.entity_type_hash == std.hash.xxh64("tconstruct:sky_slime", 0u64)
+    let is_end: bool = !is_sky && ev.entity_type_hash == std.hash.xxh64("tconstruct:ender_slime", 0u64)
+    if !is_sky && !is_end { return }
+    let bx: i32 = floor_f64_i32(ev.x)
+    let by: i32 = floor_f64_i32(ev.y) - 1i32
+    let bz: i32 = floor_f64_i32(ev.z)
+    let below_hash: u64 = state_block_hash(marrow.WorldRead.get_block(ev.dim, bx, by, bz))
+    let ok: bool = if is_sky { is_sky_slime_spawn_block(below_hash) } else { is_ender_slime_spawn_block(below_hash) }
+    if !ok {
+        marrow.Core.cancel_event()
     }
 }
