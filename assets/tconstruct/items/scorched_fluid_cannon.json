@@ -1,6 +1,20 @@
 {
   "model": {
-    "type": "minecraft:model",
-    "model": "tconstruct:item/scorched_fluid_cannon"
+    "type": "marrow:fluid_tank",
+    "base": "tconstruct:item/scorched_fluid_cannon",
+    "from": [
+      0.08,
+      8.08,
+      0.08
+    ],
+    "to": [
+      15.92,
+      15.92,
+      15.92
+    ],
+    "fluid_key": "tconstruct:fluid",
+    "capacity": 2000,
+    "gas_from_top": true,
+    "min_fill_px": 0.5
   }
 }

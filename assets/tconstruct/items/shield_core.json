@@ -1,1 +1,11 @@
-{"model":{"type":"minecraft:select","property":"minecraft:custom_model_data","index":0,"cases":[{"when":"bamboo","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/shield_core_bamboo"}},{"when":"blazewood","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/shield_core_blazewood"}},{"when":"blazing_bone","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/shield_core_blazing_bone"}},{"when":"bone","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/shield_core_bone"}},{"when":"cactus","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/shield_core_cactus"}},{"when":"chorus","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/shield_core_chorus"}},{"when":"ice","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/shield_core_ice"}},{"when":"ironwood","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/shield_core_ironwood"}},{"when":"nahuatl","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/shield_core_nahuatl"}},{"when":"necronium","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/shield_core_necronium"}},{"when":"necrotic_bone","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/shield_core_necrotic_bone"}},{"when":"treated_wood","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/shield_core_treated_wood"}},{"when":"venombone","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/shield_core_venombone"}},{"when":"wood","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/shield_core_wood"}},{"when":"_tint","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/shield_core_base","tints":[{"type":"minecraft:custom_model_data","index":0,"default":-7903705}]}}],"fallback":{"type":"minecraft:model","model":"tconstruct:tpart/part/shield_core_wood"}}}
+{
+  "model": {
+    "type": "marrow:layered_item",
+    "base": "minecraft:item/generated",
+    "default_layers": [
+      {
+        "sprite": "tconstruct:item/tool/armor/plate/shield/core_tconstruct_wood"
+      }
+    ]
+  }
+}

@@ -544,6 +544,8 @@ pub struct TcWorld {
     pub book_given: Set<u64>
     /// Deterministic PRNG state.
     pub rng: u64
+    /// Persisted deferred drops retried when `drop_item_ex` fails (zero-void guarantee).
+    pub pending_drops: Vec<PendingDrop>
 }
 
 /// Constructs an empty `TcWorld`.
@@ -554,6 +556,7 @@ pub fn TcWorld.new() -> TcWorld {
         revision: 1u64,
         book_given: Set.new<u64>(),
         rng: 0x5449_4E4B_4552_3331u64,
+        pending_drops: Vec.new<PendingDrop>(),
     }
 }
 

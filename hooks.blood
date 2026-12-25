@@ -84,6 +84,30 @@ pub struct TcLiveState {
     pub has_server: bool
     /// Cached `tconstruct:sky_slime` / `ender_slime` / `terracube` positions for 3D render.
     pub slime_vis: Vec<(f64, f64, f64, u8)>
+    /// True once creative-tab variant stacks have been interned on the server/world.
+    pub ctab_ready: bool
+    /// Tick-sliced build cursor for `build_creative_variants` (`0` = tools/fluids, `1..` = part index + 1).
+    pub ctab_phase: u32
+    /// True once creative-tab variant stacks have been pushed to `Ui.creative_tab_set_stacks`.
+    pub ctab_pushed: bool
+    /// Interned component-bearing showcase stacks for `tconstruct:tools`.
+    pub ctab_tools: Vec<marrow.CreativeTabStack>
+    /// Interned component-bearing `part x material` stacks for `tconstruct:tool_parts`.
+    pub ctab_parts: Vec<marrow.CreativeTabStack>
+    /// Interned filled `copper_can` and `marrow:fluid_tank` showcase stacks for `tconstruct:fluids`.
+    pub ctab_fluids: Vec<marrow.CreativeTabStack>
+    /// True while vanilla crosshair is suppressed for the custom Tinkers' bow/crossbow/javelin reticle.
+    pub crosshair_suppressed: bool
+    /// Recent mining streak `(pid, count, last_tick)` for the `momentum` modifier.
+    pub momentum: Vec<(u32, u32, u64)>
+    /// Known online player IDs for periodic dynamic mining-speed and trait-scalar updates.
+    pub players: Vec<u32>
+    /// Last applied `(pid, trait_mask, break_mult_x100)` to avoid redundant FFM writes.
+    pub last_traits: Vec<(u32, u32, i32)>
+    /// Monotonic allocator offset inside `[BLOOD_META_ID_MIN, BLOOD_META_ID_MAX]` for `component_intern`.
+    pub next_blood_meta: u32
+    /// Cached canonical `MCP1` bytes keyed by active session `meta_id` for lossless reload.
+    pub meta_cache: Vec<(u32, Vec<u8>)>
 }
 
 /// Allocates a new boxed `TcLiveState`.
@@ -114,6 +138,18 @@ pub fn TcLiveState.new_boxed() -> std.Box<TcLiveState> {
         preview_dirty: false,
         has_server: false,
         slime_vis: Vec.new<(f64, f64, f64, u8)>(),
+        ctab_ready: false,
+        ctab_phase: 0u32,
+        ctab_pushed: false,
+        ctab_tools: Vec.new<marrow.CreativeTabStack>(),
+        ctab_parts: Vec.new<marrow.CreativeTabStack>(),
+        ctab_fluids: Vec.new<marrow.CreativeTabStack>(),
+        crosshair_suppressed: false,
+        momentum: Vec.new<(u32, u32, u64)>(),
+        players: Vec.new<u32>(),
+        last_traits: Vec.new<(u32, u32, i32)>(),
+        next_blood_meta: 0u32,
+        meta_cache: Vec.new<(u32, Vec<u8>)>(),
     })
 }
 
@@ -257,19 +293,55 @@ priv fn play_snd(pos: BlockCoord, id: str, vol: f32, pitch: f32) needs { marrow.
     )
 }
 
-priv fn drop_at(pos: BlockCoord, s: TcStack) needs { marrow.WorldWrite } {
-    if s.is_empty() { return }
+priv fn try_drop_at(pos: BlockCoord, s: TcStack) -> bool needs { marrow.WorldWrite } {
+    if s.is_empty() { return true }
+    if s.meta_id == META_INVALID { return false }
     let p: marrow.Vec3d = marrow.Vec3d { x: pos.x.to_f64() + 0.5f64, y: pos.y.to_f64() + 0.6f64, z: pos.z.to_f64() + 0.5f64 }
     let v: marrow.Vec3d = marrow.Vec3d { x: 0.0f64, y: 0.12f64, z: 0.0f64 }
-    let _ = marrow.WorldWrite.drop_item_ex(pos.dim, p, v, stack_to_sh(s), 10i32)
+    marrow.WorldWrite.drop_item_ex(pos.dim, p, v, stack_to_sh(s), 10i32)
 }
 
-priv fn drop_at_player(pid: u32, s: TcStack) needs { marrow.WorldRead, marrow.WorldWrite } {
-    if s.is_empty() || pid == 0u32 { return }
-    let dim: i32 = marrow.WorldRead.player_dim(pid)
-    let p: marrow.Vec3d = marrow.WorldRead.player_pos(pid)
+priv fn queue_pending_drop(mut w: TcWorld, pos: BlockCoord, s: TcStack) {
+    if s.is_empty() || s.meta_id == META_INVALID { return }
+    if w.pending_drops.len() < 4096u64 {
+        w.pending_drops.push(PendingDrop { pos, stack: s })
+        w.revision += 1u64
+    }
+}
+
+priv fn drop_or_queue(mut st: TcLiveState, pos: BlockCoord, s: TcStack) needs { marrow.WorldWrite } {
+    if s.is_empty() { return }
+    if !try_drop_at(pos, s) {
+        queue_pending_drop(mut st.world, pos, s)
+    }
+}
+
+priv fn drop_at_player_q(mut st: TcLiveState, pid: u32, s: TcStack) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if s.is_empty() || s.meta_id == META_INVALID { return }
+    let dim: i32 = if pid != 0u32 { marrow.WorldRead.player_dim(pid) } else { 0i32 }
+    let p: marrow.Vec3d = if pid != 0u32 { marrow.WorldRead.player_pos(pid) } else { marrow.Vec3d { x: 0.0f64, y: 64.0f64, z: 0.0f64 } }
     let v: marrow.Vec3d = marrow.Vec3d { x: 0.0f64, y: 0.1f64, z: 0.0f64 }
-    let _ = marrow.WorldWrite.drop_item_ex(dim, marrow.Vec3d { x: p.x, y: p.y + 0.8f64, z: p.z }, v, stack_to_sh(s), 10i32)
+    if !marrow.WorldWrite.drop_item_ex(dim, marrow.Vec3d { x: p.x, y: p.y + 0.8f64, z: p.z }, v, stack_to_sh(s), 10i32) {
+        queue_pending_drop(mut st.world, BlockCoord.new(dim, p.x.to_i32(), p.y.to_i32(), p.z.to_i32()), s)
+    }
+}
+
+priv fn flush_pending_drops(mut st: TcLiveState) needs { marrow.WorldWrite } {
+    if st.world.pending_drops.is_empty() { return }
+    let i: u64 = 0u64
+    let tried: u32 = 0u32
+    while i < st.world.pending_drops.len() && tried < 16u32 {
+        tried += 1u32
+        let pd: PendingDrop = st.world.pending_drops[i]
+        if try_drop_at(pd.pos, pd.stack) {
+            let last: u64 = st.world.pending_drops.len() - 1u64
+            if i != last { st.world.pending_drops[i] = st.world.pending_drops[last] }
+            let _ = try { st.world.pending_drops.pop()? } catch { NotFound { .. } => pd }
+            st.world.revision += 1u64
+        } else {
+            i += 1u64
+        }
+    }
 }
 
 priv fn read_player_inv(st: TcLiveState, pid: u32) -> [TcStack; 36] needs { marrow.WorldRead } {
@@ -294,16 +366,17 @@ priv fn read_player_inv(st: TcLiveState, pid: u32) -> [TcStack; 36] needs { marr
     inv
 }
 
-priv fn write_player_slot(mut st: TcLiveState, pid: u32, slot: u16, s: TcStack) needs { marrow.WorldWrite } {
-    if pid == 0u32 { return }
-    let _ = marrow.WorldWrite.set_player_slot(pid, slot, stack_to_sh(s))
+priv fn try_write_slot(mut st: TcLiveState, pid: u32, slot: u16, s: TcStack) -> bool needs { marrow.WorldWrite } {
+    if pid == 0u32 { return false }
+    if !s.is_empty() && s.meta_id == META_INVALID { return false }
+    if !marrow.WorldWrite.set_player_slot(pid, slot, stack_to_sh(s)) { return false }
     if slot < 36u16 {
         let exp: u64 = st.server_tick + 4u64
         let i: u64 = 0u64
         while i < st.pending_inv.len() {
             if st.pending_inv[i].pid == pid && st.pending_inv[i].slot == slot.to_u8() {
                 st.pending_inv[i] = PendingInv { pid, slot: slot.to_u8(), stack: s, expire: exp }
-                return
+                return true
             }
             i += 1u64
         }
@@ -311,19 +384,46 @@ priv fn write_player_slot(mut st: TcLiveState, pid: u32, slot: u16, s: TcStack) 
             st.pending_inv.push(PendingInv { pid, slot: slot.to_u8(), stack: s, expire: exp })
         }
     }
+    true
+}
+
+priv fn write_player_slot(mut st: TcLiveState, pid: u32, slot: u16, s: TcStack) needs { marrow.WorldWrite } {
+    let _ = try_write_slot(mut st, pid, slot, s)
 }
 
 priv fn give_or_drop(mut st: TcLiveState, pid: u32, s: TcStack) needs { marrow.WorldRead, marrow.WorldWrite } {
-    if s.is_empty() || pid == 0u32 { return }
-    let inv: [TcStack; 36] = read_player_inv(st, pid)
+    if s.is_empty() || s.meta_id == META_INVALID { return }
+    if pid == 0u32 {
+        drop_at_player_q(mut st, 0u32, s)
+        return
+    }
+    let orig: [TcStack; 36] = read_player_inv(st, pid)
+    let inv: [TcStack; 36] = orig
     let dirty: u64 = 0u64
     let rem: TcStack = inv_insert(mut inv, s, mut dirty)
+    let failed_cnt: i32 = 0i32
     let i: u64 = 0u64
     while i < 36u64 {
-        if (dirty & (1u64 << i)) != 0u64 { write_player_slot(mut st, pid, i.to_u16(), inv[i]) }
+        if (dirty & (1u64 << i)) != 0u64 {
+            if !try_write_slot(mut st, pid, i.to_u16(), inv[i]) {
+                let before_c: i32 = if orig[i].is_empty() { 0i32 } else { orig[i].count }
+                let delta: i32 = inv[i].count - before_c
+                if delta > 0i32 { failed_cnt += delta }
+            }
+        }
         i += 1u64
     }
-    if !rem.is_empty() { drop_at_player(pid, rem) }
+    let left: i32 = (if rem.is_empty() { 0i32 } else { rem.count }) + failed_cnt
+    if left > 0i32 {
+        drop_at_player_q(mut st, pid, s.with_count(left))
+    }
+}
+
+priv fn track_player(mut st: TcLiveState, pid: u32) {
+    if pid == 0u32 { return }
+    let i: u64 = 0u64
+    while i < st.players.len() { if st.players[i] == pid { return }; i += 1u64 }
+    if st.players.len() < 128u64 { st.players.push(pid) }
 }
 
 priv fn msg_player(pid: u32, text: str, actionbar: bool) needs { marrow.WorldWrite } {
@@ -560,7 +660,7 @@ pub fn scan_multiblock(mut st: TcLiveState, ctrl_pos: BlockCoord) needs { marrow
     let slots: u32 = std.num.clamp(inner_vol, 1i64, MAX_SMELTERY_SLOTS.to_i64()).to_u32()
     let ejected: Vec<TcStack> = resize_melting_slots(mut st.world.nodes[ci2], slots)
     let ei: u64 = 0u64
-    while ei < ejected.len() { drop_at(ctrl_pos, ejected[ei]); ei += 1u64 }
+    while ei < ejected.len() { drop_or_queue(mut st, ctrl_pos, ejected[ei]); ei += 1u64 }
 
     let was_in: bool = st.world.nodes[ci2].in_structure
     st.world.nodes[ci2].in_structure = true
@@ -843,11 +943,23 @@ priv fn handle_c2s(mut st: TcLiveState, sender: u32, pkt: TcC2s) needs { marrow.
         },
         .Click { session_id, zone, slot, action, arg } => {
             if session_id != st.screen.session_id { return }
-            let inv: [TcStack; 36] = read_player_inv(st, pid)
+            let orig_inv: [TcStack; 36] = read_player_inv(st, pid)
+            let inv: [TcStack; 36] = orig_inv
+            let orig_car: TcStack = st.screen.carried
+            let orig_items: Vec<TcStack> = Vec.with_capacity<TcStack>(st.world.nodes[ni].items.len())
+            let oi: u64 = 0u64
+            while oi < st.world.nodes[ni].items.len() { orig_items.push(st.world.nodes[ni].items[oi]); oi += 1u64 }
+            let orig_side_ni: Option<u64> = if st.screen.has_side_chest { st.world.find(st.screen.side_chest_pos) } else { .None }
+            let orig_side: Vec<TcStack> = Vec.new<TcStack>()
+            if orig_side_ni is .Some(sni) {
+                let si0: u64 = 0u64
+                while si0 < st.world.nodes[sni].items.len() { orig_side.push(st.world.nodes[sni].items[si0]); si0 += 1u64 }
+            }
             let dirty: u64 = 0u64
             let car: TcStack = st.screen.carried
             let k: NodeKind = st.world.nodes[ni].kind
             let changed: bool = false
+            let click_drops: Vec<TcStack> = Vec.new<TcStack>()
 
             if zone == ZONE_RESULT {
                 // Take crafted result atomically (zero dupe!)
@@ -878,7 +990,7 @@ priv fn handle_c2s(mut st: TcLiveState, sender: u32, pkt: TcC2s) needs { marrow.
                                         st.world.nodes[ni].items[i] = rs
                                     } else {
                                         st.world.nodes[ni].items[i] = next
-                                        if !rs.is_empty() { drop_at_player(pid, rs) }
+                                        if !rs.is_empty() { click_drops.push(rs) }
                                     }
                                 }
                                 i += 1u64
@@ -910,7 +1022,7 @@ priv fn handle_c2s(mut st: TcLiveState, sender: u32, pkt: TcC2s) needs { marrow.
                                 let cur2: TcStack = st.world.nodes[ni].items[2u64]
                                 if cur2.is_empty() { st.world.nodes[ni].items[2u64] = lo_s }
                                 else if cur2.same_kind(lo_s) && cur2.count + lo_s.count <= 64i32 { st.world.nodes[ni].items[2u64] = cur2.with_count(cur2.count + lo_s.count) }
-                                else { drop_at_player(pid, lo_s) }
+                                else { click_drops.push(lo_s) }
                             }
                             play_snd(pos, "tconstruct:little_saw", 0.7f32, 1.0f32)
                             changed = true
@@ -946,7 +1058,7 @@ priv fn handle_c2s(mut st: TcLiveState, sender: u32, pkt: TcC2s) needs { marrow.
                                 let ph: u64 = st.cat.parts[ev.swap_return_part.to_u64()].item_hash
                                 let old_p: TcStack = TcStack.new(ph, pmid, 64u16, 1i32)
                                 let lo: TcStack = inv_insert(mut inv, old_p, mut dirty)
-                                if !lo.is_empty() { drop_at_player(pid, lo) }
+                                if !lo.is_empty() { click_drops.push(lo) }
                             }
                             play_snd(pos, "tconstruct:little_saw", 0.9f32, if k == .TinkerStation { 1.0f32 } else { 0.8f32 })
                             changed = true
@@ -990,7 +1102,7 @@ priv fn handle_c2s(mut st: TcLiveState, sender: u32, pkt: TcC2s) needs { marrow.
                     let sl: TcStack = inv[si]
                     let (ch, dr) = apply_basic_slot_click(mut sl, mut car, action, arg, 64i32, true)
                     if ch { inv[si] = sl; dirty = dirty | (1u64 << si); changed = true }
-                    if !dr.is_empty() { drop_at_player(pid, dr) }
+                    if !dr.is_empty() { click_drops.push(dr) }
                 }
             } else if zone == ZONE_NODE || zone == ZONE_SIDE_CHEST {
                 let target_ni: Option<u64> = if zone == ZONE_NODE { .Some(ni) }
@@ -1013,7 +1125,7 @@ priv fn handle_c2s(mut st: TcLiveState, sender: u32, pkt: TcC2s) needs { marrow.
                             let lim: i32 = node_slot_limit(tk, if car.is_empty() { 64u16 } else { car.max_stack })
                             let (ch, dr) = apply_basic_slot_click(mut sl, mut car, action, arg, lim, can_p)
                             if ch { st.world.nodes[tni].items[si] = sl; changed = true }
-                            if !dr.is_empty() { drop_at_player(pid, dr) }
+                            if !dr.is_empty() { click_drops.push(dr) }
                         }
                         if changed && tk == .Duct {
                             let fs: TcStack = st.world.nodes[tni].items[0u64]
@@ -1026,12 +1138,48 @@ priv fn handle_c2s(mut st: TcLiveState, sender: u32, pkt: TcC2s) needs { marrow.
             }
 
             if changed {
-                st.screen.carried = car
+                let written: u64 = 0u64
+                let all_ok: bool = true
                 let i: u64 = 0u64
                 while i < 36u64 {
-                    if (dirty & (1u64 << i)) != 0u64 { write_player_slot(mut st, pid, i.to_u16(), inv[i]) }
+                    if (dirty & (1u64 << i)) != 0u64 {
+                        if try_write_slot(mut st, pid, i.to_u16(), inv[i]) {
+                            written = written | (1u64 << i)
+                        } else {
+                            all_ok = false
+                            break
+                        }
+                    }
                     i += 1u64
                 }
+                if !all_ok {
+                    let ri: u64 = 0u64
+                    while ri < 36u64 {
+                        if (written & (1u64 << ri)) != 0u64 {
+                            let _ = try_write_slot(mut st, pid, ri.to_u16(), orig_inv[ri])
+                        }
+                        ri += 1u64
+                    }
+                    st.screen.carried = orig_car
+                    let rj: u64 = 0u64
+                    while rj < orig_items.len() && rj < st.world.nodes[ni].items.len() {
+                        st.world.nodes[ni].items[rj] = orig_items[rj]; rj += 1u64
+                    }
+                    if orig_side_ni is .Some(sni) {
+                        let rk: u64 = 0u64
+                        while rk < orig_side.len() && rk < st.world.nodes[sni].items.len() {
+                            st.world.nodes[sni].items[rk] = orig_side[rk]; rk += 1u64
+                        }
+                    }
+                    return
+                }
+                st.screen.carried = car
+                let di: u64 = 0u64
+                while di < click_drops.len() {
+                    drop_at_player_q(mut st, pid, click_drops[di])
+                    di += 1u64
+                }
+                cache_node_metas(mut st, ni)
                 st.world.nodes[ni].state_dirty = true
                 st.world.revision += 1u64
                 marrow.Save.mark_dirty()
@@ -1051,10 +1199,10 @@ priv fn try_fluid_container_interact(mut st: TcLiveState, pid: u32, slot: u16, h
         let fh: u64 = st.cat.fluids[fi.to_u64()].hash
         let can: i64 = world_fluid_fill(mut st.world, st.cat, pos, fh, MB_BUCKET, true)
         if can == MB_BUCKET {
-            let _ = world_fluid_fill(mut st.world, st.cat, pos, fh, MB_BUCKET, false)
             if !creative {
-                write_player_slot(mut st, pid, slot, TcStack.new(full_hash("minecraft:bucket"), 0u32, 16u16, 1i32))
+                if !try_write_slot(mut st, pid, slot, TcStack.new(full_hash("minecraft:bucket"), 0u32, 16u16, 1i32)) { return false }
             }
+            let _ = world_fluid_fill(mut st.world, st.cat, pos, fh, MB_BUCKET, false)
             play_snd(pos, "minecraft:item.bucket.empty_lava", 0.8f32, 1.0f32)
             marrow.Save.mark_dirty()
             return true
@@ -1068,17 +1216,18 @@ priv fn try_fluid_container_interact(mut st: TcLiveState, pid: u32, slot: u16, h
             if st.cat.fluid_by_hash.lookup(sim.fluid_hash) is .Some(fi) {
                 let bh: u64 = st.cat.fluids[fi.to_u64()].bucket_hash
                 if bh != 0u64 {
-                    let _ = world_fluid_drain(mut st.world, pos, sim.fluid_hash, MB_BUCKET, false)
                     let filled: TcStack = TcStack.new(bh, 0u32, 1u16, 1i32)
                     if !creative {
-                        if held.count == 1i32 { write_player_slot(mut st, pid, slot, filled) }
-                        else {
-                            write_player_slot(mut st, pid, slot, held.with_count(held.count - 1i32))
+                        if held.count == 1i32 {
+                            if !try_write_slot(mut st, pid, slot, filled) { return false }
+                        } else {
+                            if !try_write_slot(mut st, pid, slot, held.with_count(held.count - 1i32)) { return false }
                             give_or_drop(mut st, pid, filled)
                         }
                     } else {
                         give_or_drop(mut st, pid, filled)
                     }
+                    let _ = world_fluid_drain(mut st.world, pos, sim.fluid_hash, MB_BUCKET, false)
                     play_snd(pos, "minecraft:item.bucket.fill_lava", 0.8f32, 1.0f32)
                     marrow.Save.mark_dirty()
                     return true
@@ -1093,14 +1242,18 @@ priv fn try_fluid_container_interact(mut st: TcLiveState, pid: u32, slot: u16, h
         if cur.is_empty() {
             let sim: FluidStack = world_fluid_drain(mut st.world, pos, 0u64, CAP_COPPER_CAN, true)
             if sim.amount == CAP_COPPER_CAN {
-                let got: FluidStack = world_fluid_drain(mut st.world, pos, sim.fluid_hash, CAP_COPPER_CAN, false)
-                let mid: u32 = intern_fluid_item_meta(st.cat, got, CAP_COPPER_CAN, true)
+                let mid: u32 = intern_fluid_item_meta(st.cat, sim, CAP_COPPER_CAN, true)
+                if mid == 0u32 || mid == META_INVALID { return false }
                 let out: TcStack = TcStack.new(tc_hash("copper_can"), mid, 16u16, 1i32)
-                if held.count == 1i32 && !creative { write_player_slot(mut st, pid, slot, out) }
-                else {
-                    if !creative { write_player_slot(mut st, pid, slot, held.with_count(held.count - 1i32)) }
+                if held.count == 1i32 && !creative {
+                    if !try_write_slot(mut st, pid, slot, out) { return false }
+                } else {
+                    if !creative {
+                        if !try_write_slot(mut st, pid, slot, held.with_count(held.count - 1i32)) { return false }
+                    }
                     give_or_drop(mut st, pid, out)
                 }
+                let _ = world_fluid_drain(mut st.world, pos, sim.fluid_hash, CAP_COPPER_CAN, false)
                 play_snd(pos, "minecraft:item.bucket.fill", 0.8f32, 1.2f32)
                 marrow.Save.mark_dirty()
                 return true
@@ -1108,15 +1261,16 @@ priv fn try_fluid_container_interact(mut st: TcLiveState, pid: u32, slot: u16, h
         } else {
             let can: i64 = world_fluid_fill(mut st.world, st.cat, pos, cur.fluid_hash, cur.amount, true)
             if can == cur.amount {
-                let _ = world_fluid_fill(mut st.world, st.cat, pos, cur.fluid_hash, cur.amount, false)
                 if !creative {
                     let emp: TcStack = TcStack.new(tc_hash("copper_can"), 0u32, 16u16, 1i32)
-                    if held.count == 1i32 { write_player_slot(mut st, pid, slot, emp) }
-                    else {
-                        write_player_slot(mut st, pid, slot, held.with_count(held.count - 1i32))
+                    if held.count == 1i32 {
+                        if !try_write_slot(mut st, pid, slot, emp) { return false }
+                    } else {
+                        if !try_write_slot(mut st, pid, slot, held.with_count(held.count - 1i32)) { return false }
                         give_or_drop(mut st, pid, emp)
                     }
                 }
+                let _ = world_fluid_fill(mut st.world, st.cat, pos, cur.fluid_hash, cur.amount, false)
                 play_snd(pos, "minecraft:item.bucket.empty", 0.8f32, 1.2f32)
                 marrow.Save.mark_dirty()
                 return true
@@ -1231,6 +1385,22 @@ pub fn on_server_tick() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
         while i < ctrls.len() { scan_multiblock(mut sl[0u64], ctrls[i]); i += 1u64 }
     }
 
+    // Retry any transiently failed item drops (zero-void guarantee)
+    flush_pending_drops(mut sl[0u64])
+
+    // Lazily intern component-bearing CreativeModeTab variant stacks once per world (TOL-08)
+    if !sl[0u64].ctab_ready && now >= 2u64 {
+        build_creative_variants(mut sl[0u64])
+    }
+
+    // Feed Seared Heaters from arbitrary vanilla/modded 26.4.1 COOKING_FUEL via item_fuel_info (SML-02)
+    tick_heaters_dynamic_fuel(mut sl[0u64])
+
+    // Dynamic mining speed (GAP-TC-07) & wearable/modifier trait scalars (GAP-ART-01)
+    if now % 4u64 == 0u64 {
+        tick_player_traits(mut sl[0u64], now)
+    }
+
     // External PortBus faucet transfers (e.g. pouring into Functional Storage fluid drawer!)
     hk_tick_faucets(mut sl[0u64])
 
@@ -1293,9 +1463,15 @@ pub fn on_server_tick() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
                     let eid: ai.EntityId = ebuf[ei]
                     if marrow.WorldRead.entity_details(eid) is .Some(det) {
                         if det.max_health > 0.0f32 && det.health > 0.0f32 {
-                            let _ = marrow.WorldWrite.apply_damage(eid, tc_hash("smeltery_heat"), 2.0f32, ai.EntityId.null())
+                            let (em_fh, em_amt, em_dmg): (u64, i64, f32) = if det.type_hash != 0u64 {
+                                match sl[0u64].cat.find_entity_melting(det.type_hash) {
+                                    .Some(er) => (er.fluid_hash, er.amount, std.num.max(1.0f32, er.damage.to_f32())),
+                                    .None => (tc_hash("meat_soup"), 25i64, 2.0f32),
+                                }
+                            } else { (tc_hash("meat_soup"), 25i64, 2.0f32) }
+                            let _ = marrow.WorldWrite.apply_damage(eid, tc_hash("smeltery_heat"), em_dmg, ai.EntityId.null())
                             let _ = marrow.WorldWrite.entity_set_fire(eid, 40i32)
-                            let _ = sl[0u64].world.nodes[i].tank.fill(tc_hash("meat_soup"), 25i64, false)
+                            let _ = sl[0u64].world.nodes[i].tank.fill(em_fh, em_amt, false)
                             sl[0u64].world.nodes[i].state_dirty = true
                             sl[0u64].world.revision += 1u64
                         }
@@ -1339,6 +1515,18 @@ pub fn on_client_tick() needs { marrow.Core, marrow.Input, marrow.Ui, marrow.Sav
     defer marrow.state_release<std.Box<TcLiveState>>(move lease)
     let sl: [TcLiveState] = std.Box.view_of_mut<TcLiveState>(mut lease.value)
     sl[0u64].client_tick += 1u64
+    if sl[0u64].ctab_ready && !sl[0u64].ctab_pushed {
+        sl[0u64].ctab_pushed = true
+        if !sl[0u64].ctab_tools.is_empty() {
+            let _ = marrow.Ui.creative_tab_set_stacks(tc_hash("tools"), tc_hash("pickaxe"), 0u32, marrow.CREATIVE_TAB_FLAG_REPLACE, sl[0u64].ctab_tools.view_of())
+        }
+        if !sl[0u64].ctab_parts.is_empty() {
+            let _ = marrow.Ui.creative_tab_set_stacks(tc_hash("tool_parts"), tc_hash("pick_head"), 0u32, marrow.CREATIVE_TAB_FLAG_REPLACE, sl[0u64].ctab_parts.view_of())
+        }
+        if !sl[0u64].ctab_fluids.is_empty() {
+            let _ = marrow.Ui.creative_tab_set_stacks(tc_hash("fluids"), 0u64, 0u32, 0u32, sl[0u64].ctab_fluids.view_of())
+        }
+    }
 
     if sl[0u64].screen.pending_local_open > 0u8 {
         sl[0u64].screen.pending_local_open -= 1u8
@@ -1447,6 +1635,17 @@ pub fn on_block_place() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
         let rt: str = read_retex_meta(sl[0u64].cat, mid)
         if !rt.is_empty() { nd.retex_id = rt }
     }
+    if sl[0u64].world.find(pos) is .Some(old_i) {
+        let oi: u64 = 0u64
+        while oi < sl[0u64].world.nodes[old_i].items.len() {
+            let oit: TcStack = sl[0u64].world.nodes[old_i].items[oi]
+            if !oit.is_empty() {
+                sl[0u64].world.nodes[old_i].items[oi] = TcStack.empty()
+                drop_or_queue(mut sl[0u64], pos, oit)
+            }
+            oi += 1u64
+        }
+    }
     let _ = sl[0u64].world.put(move nd)
     portbus_publish(mut sl[0u64].ports, pos, kind)
     if kind == .Smeltery || kind == .Foundry {
@@ -1464,29 +1663,54 @@ pub fn on_block_break() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
     defer marrow.state_release<std.Box<TcLiveState>>(move lease)
     let sl: [TcLiveState] = std.Box.view_of_mut<TcLiveState>(mut lease.value)
 
-    // 1. Stateful Tinkers' node removal (zero dupe, zero void!)
-    if sl[0u64].world.remove(pos) is .Some(nd) {
+    // 1. Stateful Tinkers' node removal (atomic, zero dupe, zero void under fault injection!)
+    if sl[0u64].world.find(pos) is .Some(bni) {
+        let i: u64 = 0u64
+        let drop_failed: bool = false
+        while i < sl[0u64].world.nodes[bni].items.len() {
+            let it: TcStack = sl[0u64].world.nodes[bni].items[i]
+            if !it.is_empty() {
+                if try_drop_at(pos, it) {
+                    sl[0u64].world.nodes[bni].items[i] = TcStack.empty()
+                    sl[0u64].world.revision += 1u64
+                } else {
+                    drop_failed = true
+                }
+            }
+            i += 1u64
+        }
+        if drop_failed {
+            marrow.Save.mark_dirty()
+            marrow.Core.cancel_event()
+            return
+        }
+        let bk: NodeKind = sl[0u64].world.nodes[bni].kind
+        let bbh: u64 = sl[0u64].world.nodes[bni].block_hash
+        if !creative && (bk == .Tank || bk == .CastingTank) && sl[0u64].world.nodes[bni].tank.total_mb() > 0i64 {
+            let bot: FluidStack = sl[0u64].world.nodes[bni].tank.bottom()
+            let cap: i64 = sl[0u64].world.nodes[bni].tank.capacity
+            let mid: u32 = intern_fluid_item_meta(sl[0u64].cat, bot, cap, false)
+            if mid == 0u32 || mid == META_INVALID || !try_drop_at(pos, TcStack.new(bbh, mid, 64u16, 1i32)) {
+                marrow.Core.cancel_event()
+                return
+            }
+            marrow.Core.suppress_vanilla_drops()
+        } else if !creative && !sl[0u64].world.nodes[bni].retex_id.is_empty() {
+            let sn: str = if bk == .TinkersAnvil || bk == .ScorchedAnvil { "top" } else { "leg" }
+            let rtid: str = sl[0u64].world.nodes[bni].retex_id.clone()
+            let mid: u32 = intern_retex_meta(sn, rtid)
+            if mid == 0u32 || mid == META_INVALID || !try_drop_at(pos, TcStack.new(bbh, mid, 64u16, 1i32)) {
+                marrow.Core.cancel_event()
+                return
+            }
+            marrow.Core.suppress_vanilla_drops()
+        }
         if sl[0u64].screen.kind == .Node && sl[0u64].screen.pos == pos {
             close_screen_server(mut sl[0u64])
         }
+        let _ = sl[0u64].world.remove(pos)
         portbus_unregister_pos(mut sl[0u64].ports, pos)
         marrow.WorldWrite.comparator_set(pos.dim, pos.x, pos.y, pos.z, 0u8)
-        let i: u64 = 0u64
-        while i < nd.items.len() {
-            if !nd.items[i].is_empty() { drop_at(pos, nd.items[i]) }
-            i += 1u64
-        }
-        if !creative && (nd.kind == .Tank || nd.kind == .CastingTank) && nd.tank.total_mb() > 0i64 {
-            let bot: FluidStack = nd.tank.bottom()
-            let mid: u32 = intern_fluid_item_meta(sl[0u64].cat, bot, nd.tank.capacity, false)
-            marrow.Core.suppress_vanilla_drops()
-            drop_at(pos, TcStack.new(nd.block_hash, mid, 64u16, 1i32))
-        } else if !creative && !nd.retex_id.is_empty() {
-            let sn: str = if nd.kind == .TinkersAnvil || nd.kind == .ScorchedAnvil { "top" } else { "leg" }
-            let mid: u32 = intern_retex_meta(sn, nd.retex_id)
-            marrow.Core.suppress_vanilla_drops()
-            drop_at(pos, TcStack.new(nd.block_hash, mid, 64u16, 1i32))
-        }
         marrow.Save.mark_dirty()
     }
 
@@ -1568,8 +1792,11 @@ pub fn on_block_break() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
         let (ch, broke) = damage_tool(sl[0u64].cat, ti, mut td, dmg_total, mut rng)
         sl[0u64].world.rng = rng
         if ch {
+            bump_momentum(mut sl[0u64], pid)
             let nmid: u32 = intern_tool_meta(sl[0u64].cat, ti, td)
-            write_player_slot(mut sl[0u64], pid, sel.to_u16(), TcStack.new(held.item_hash, nmid, 1u16, 1i32))
+            if nmid != 0u32 && nmid != META_INVALID {
+                let _ = try_write_slot(mut sl[0u64], pid, sel.to_u16(), TcStack.new(held.item_hash, nmid, 1u16, 1i32))
+            }
             if broke {
                 play_snd(pos, "minecraft:entity.item.break", 0.9f32, 0.9f32)
                 msg_player(pid, "Your tool broke! Repair it in a Tinker Station.", true)
@@ -1590,12 +1817,35 @@ pub fn on_block_interact() needs { marrow.Core, marrow.WorldRead, marrow.WorldWr
     defer marrow.state_release<std.Box<TcLiveState>>(move lease)
     let sl: [TcLiveState] = std.Box.view_of_mut<TcLiveState>(mut lease.value)
     sl[0u64].local_pid = pid
+    track_player(mut sl[0u64], pid)
 
     let sel: u16 = marrow.WorldRead.player_selected_slot(pid.to_u64()).to_u16()
     let held: TcStack = sh_to_stack(sl[0u64].cat, marrow.WorldRead.player_slot_get(pid, sel))
     let sid: u32 = marrow.WorldRead.get_block(pos.dim, pos.x, pos.y, pos.z)
     let nm: str = state_name_of(sid)
     let bh: u64 = if !nm.is_empty() { full_hash(state_block_id(nm)) } else { 0u64 }
+
+    // 0. Vanilla lectern holding any of the 6 Tinkers' guidebooks (BOK-01, MITX_FLAG_LECTERN_BOOK)
+    if bh == full_hash("minecraft:lectern") {
+        if marrow.WorldRead.lectern_get(pos.dim, pos.x, pos.y, pos.z) is .Some(li) {
+            let bidx: i32 = book_index_of(li.item_hash)
+            if bidx >= 0i32 {
+                if sneak && held.is_empty() {
+                    let _ = marrow.WorldWrite.lectern_set(pos.dim, pos.x, pos.y, pos.z, marrow.LECTERN_OP_TAKE_BOOK, 0u32, pid)
+                } else {
+                    let sc: TcScreen = TcScreen.closed()
+                    sc.kind = .Book
+                    sc.book_idx = bidx.to_u8()
+                    sc.book_page = li.page
+                    sc.pending_local_open = 1u8
+                    sc.pending_local_id = TC_SCREEN_BOOK
+                    sl[0u64].screen = sc
+                }
+                marrow.Core.cancel_event()
+                return
+            }
+        }
+    }
 
     // 1. Slime cakes (eat slice + grant effect!)
     if bh == tc_hash("earth_cake") || bh == tc_hash("sky_cake") || bh == tc_hash("ichor_cake")
@@ -1640,8 +1890,8 @@ pub fn on_block_interact() needs { marrow.Core, marrow.WorldRead, marrow.WorldWr
             else if held.item_hash == tc_hash("blood_slime_grass_seeds") { "tconstruct:blood_vanilla_slime_grass" }
             else { "" }
         if !gname.is_empty() {
+            if !creative && !try_write_slot(mut sl[0u64], pid, sel, held.with_count(held.count - 1i32)) { marrow.Core.cancel_event(); return }
             set_block_quiet(mut sl[0u64], pos, gname)
-            if !creative { write_player_slot(mut sl[0u64], pid, sel, held.with_count(held.count - 1i32)) }
             marrow.Core.cancel_event()
             return
         }
@@ -1721,12 +1971,15 @@ pub fn on_block_interact() needs { marrow.Core, marrow.WorldRead, marrow.WorldWr
             }
             let cur: TcStack = sl[0u64].world.nodes[ni].items[0u64]
             if cur.is_empty() && !held.is_empty() {
+                if !creative && !try_write_slot(mut sl[0u64], pid, sel, held.with_count(held.count - 1i32)) {
+                    marrow.Core.cancel_event()
+                    return
+                }
                 let one: TcStack = held.with_count(1i32)
                 sl[0u64].world.nodes[ni].items[0u64] = one
                 sl[0u64].world.nodes[ni].pending_cast_base_mat = if sl[0u64].cat.part_by_hash.lookup(one.item_hash) is .Some(pi) {
                     read_part_meta(sl[0u64].cat, pi, one.meta_id)
                 } else { IDX_NONE_U16 }
-                if !creative { write_player_slot(mut sl[0u64], pid, sel, held.with_count(held.count - 1i32)) }
                 sl[0u64].world.nodes[ni].state_dirty = true
                 sl[0u64].world.revision += 1u64
                 play_snd(pos, "tconstruct:casting_clicks", 0.5f32, 1.0f32)
@@ -1742,8 +1995,8 @@ pub fn on_block_interact() needs { marrow.Core, marrow.WorldRead, marrow.WorldWr
                     while mi < sl[0u64].cat.molding.len() {
                         let mr: MoldingRecipe = sl[0u64].cat.molding[mi]
                         if mr.sand_kind == want_sk && mr.pattern_hash == held.item_hash {
+                            if mr.consume_pattern && !creative && !try_write_slot(mut sl[0u64], pid, sel, held.with_count(held.count - 1i32)) { break }
                             sl[0u64].world.nodes[ni].items[0u64] = TcStack.new(mr.result_hash, 0u32, 64u16, 1i32)
-                            if mr.consume_pattern && !creative { write_player_slot(mut sl[0u64], pid, sel, held.with_count(held.count - 1i32)) }
                             sl[0u64].world.revision += 1u64
                             play_snd(pos, "minecraft:block.sand.place", 0.7f32, 1.0f32)
                             molded = true; break
@@ -1812,14 +2065,54 @@ pub fn on_block_interact() needs { marrow.Core, marrow.WorldRead, marrow.WorldWr
         }
     }
 
+    // 4b. Place 4 FancyArmorStand & 6 FancyItemFrame entities (GDG-02)
+    if !held.is_empty() && is_tc_armor_stand_item(held.item_hash) && ev.face != 0u8 {
+        let tp: BlockCoord = pos.step(ev.face)
+        if marrow.WorldRead.get_block(tp.dim, tp.x, tp.y, tp.z) == 0u32 {
+            let yaw: f32 = if marrow.WorldRead.player_pose(pid) is .Some((_pp, py, _pt)) { py + 180.0f32 } else { 0.0f32 }
+            let snbt: str = "{Rotation:[${yaw.to_i32()}.0f,0.0f]}"
+            if !creative && !try_write_slot(mut sl[0u64], pid, sel, held.with_count(held.count - 1i32)) {
+                marrow.Core.cancel_event(); return
+            }
+            let eid: ai.EntityId = marrow.WorldWrite.spawn_entity_nbt(tp.dim, marrow.Vec3d { x: tp.x.to_f64() + 0.5f64, y: tp.y.to_f64(), z: tp.z.to_f64() + 0.5f64 }, held.item_hash, snbt)
+            if eid.bits == 0u64 {
+                if !creative { let _ = try_write_slot(mut sl[0u64], pid, sel, held) }
+                return
+            }
+            play_snd(tp, "minecraft:entity.armor_stand.place", 0.75f32, 0.8f32)
+            marrow.Core.cancel_event()
+            return
+        }
+    }
+    if !held.is_empty() && is_tc_item_frame_item(held.item_hash) && ev.face <= 5u8 {
+        let tp: BlockCoord = pos.step(ev.face)
+        if marrow.WorldRead.get_block(tp.dim, tp.x, tp.y, tp.z) == 0u32 {
+            let fx: f64 = tp.x.to_f64() + 0.5f64
+            let fy: f64 = tp.y.to_f64() + 0.5f64
+            let fz: f64 = tp.z.to_f64() + 0.5f64
+            let snbt: str = "{Facing:${ev.face}b,Pos:[${fx}d,${fy}d,${fz}d],block_pos:[I;${tp.x},${tp.y},${tp.z}]}"
+            if !creative && !try_write_slot(mut sl[0u64], pid, sel, held.with_count(held.count - 1i32)) {
+                marrow.Core.cancel_event(); return
+            }
+            let eid: ai.EntityId = marrow.WorldWrite.spawn_entity_nbt(tp.dim, marrow.Vec3d { x: tp.x.to_f64() + 0.5f64, y: tp.y.to_f64() + 0.5f64, z: tp.z.to_f64() + 0.5f64 }, held.item_hash, snbt)
+            if eid.bits == 0u64 {
+                if !creative { let _ = try_write_slot(mut sl[0u64], pid, sel, held) }
+                return
+            }
+            play_snd(tp, "minecraft:entity.item_frame.place", 0.8f32, 1.0f32)
+            marrow.Core.cancel_event()
+            return
+        }
+    }
+
     // 5. Place Tinkers' fluid bucket in-world!
     if !held.is_empty() && (sl[0u64].cat.fluid_by_bucket.lookup(held.item_hash) is .Some(fi)) {
         if fi < TC_FLUID_COUNT && (sl[0u64].cat.fluids[fi.to_u64()].flags & 4u32) == 0u32 {
             let tp: BlockCoord = pos.step(ev.face)
             let fpath: str = sl[0u64].cat.fluids[fi.to_u64()].path.clone()
             if marrow.WorldRead.block_state_id("tconstruct:${fpath}_fluid[level=0]") is .Some(fsid) {
+                if !creative && !try_write_slot(mut sl[0u64], pid, sel, TcStack.new(full_hash("minecraft:bucket"), 0u32, 16u16, 1i32)) { marrow.Core.cancel_event(); return }
                 marrow.WorldWrite.set_block(tp.dim, tp.x, tp.y, tp.z, fsid)
-                if !creative { write_player_slot(mut sl[0u64], pid, sel, TcStack.new(full_hash("minecraft:bucket"), 0u32, 16u16, 1i32)) }
                 play_snd(tp, "minecraft:item.bucket.empty_lava", 0.9f32, 1.0f32)
                 marrow.Core.cancel_event()
                 return
@@ -1917,12 +2210,54 @@ pub fn on_item_action() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
             if marrow.WorldRead.player_pose(pid) is .Some((pp, yaw, pitch)) {
                 let dim: i32 = marrow.WorldRead.player_dim(pid)
                 let spd: f32 = if ih == tc_hash("flint_shuriken") || ih == tc_hash("quartz_shuriken") { 1.8f32 } else { 1.3f32 }
+                if !creative && !try_write_slot(mut sl[0u64], pid, sel, held.with_count(held.count - 1i32)) { return }
                 let _ = marrow.WorldWrite.spawn_projectile(did, pid, dim, marrow.Vec3d { x: pp.x, y: pp.y + 1.5f64, z: pp.z }, yaw, pitch, spd, 1.0f32)
-                if !creative { write_player_slot(mut sl[0u64], pid, sel, held.with_count(held.count - 1i32)) }
                 let snd: str = if spd > 1.5f32 { "tconstruct:throw.shuriken" } else { "tconstruct:throw.throwball" }
                 play_snd(BlockCoord.new(dim, pp.x.to_i32(), pp.y.to_i32(), pp.z.to_i32()), snd, 0.7f32, 1.0f32)
                 marrow.Core.cancel_event()
             }
+        }
+        return
+    }
+
+    // Modular throwing tools: shuriken, throwing_axe, javelin (ENT_BASE_THROWN_WEAPON + returning/loyalty!)
+    if ih == tc_hash("shuriken") || ih == tc_hash("throwing_axe") || ih == tc_hash("javelin") {
+        if marrow.WorldRead.player_pose(pid) is .Some((pp, yaw, pitch)) {
+            let dim: i32 = marrow.WorldRead.player_dim(pid)
+            let yr: f64 = yaw.to_f64() * 0.0174532925f64
+            let pr: f64 = pitch.to_f64() * 0.0174532925f64
+            let cp: f64 = std.f64.cos(pr)
+            let spd: f64 = if ih == tc_hash("javelin") { 2.2f64 } else { 1.85f64 }
+            let spec: marrow.ProjectileSpawnSpec = marrow.projectile_spawn_spec_default()
+            spec.dim = dim
+            spec.entity_type_hash = if ih == tc_hash("javelin") { tc_hash("thrown_tool") } else { tc_hash("thrown_shuriken") }
+            spec.owner_eid = pid.to_u64()
+            spec.pos = marrow.Vec3d { x: pp.x, y: pp.y + 1.5f64, z: pp.z }
+            spec.vel = marrow.Vec3d { x: -std.f64.sin(yr) * cp * spd, y: -std.f64.sin(pr) * spd, z: std.f64.cos(yr) * cp * spd }
+            spec.item_hash = ih
+            spec.meta_id = held.meta_id
+            spec.weapon_hash = ih
+            spec.weapon_meta_id = held.meta_id
+            spec.pickup_mode = if creative { marrow.PROJ_PICKUP_CREATIVE_ONLY } else { marrow.PROJ_PICKUP_ALLOWED }
+            if sl[0u64].cat.tool_by_hash.lookup(ih) is .Some(ti) {
+                let td: ToolData = read_tool_meta(sl[0u64].cat, ti, held.meta_id)
+                if td.broken { return }
+                let ts: ToolStats = compute_tool_stats(sl[0u64].cat, ti, td)
+                spec.base_damage = std.num.max(1.0f32, (ts.atk_x100 + 100i32).to_f32() * 0.01f32)
+                spec.flags = 0u8
+                let ret_l: u8 = tool_mod_level(sl[0u64].cat, ti, td, sl[0u64].cat.m_returning)
+                if ret_l > 0u8 { spec.loyalty_level = std.num.min(3u8, ret_l) }
+                let f_l: u8 = tool_mod_level(sl[0u64].cat, ti, td, sl[0u64].cat.m_fiery)
+                if f_l > 0u8 { spec.fire_secs = (f_l.to_u16()) * 5u16 }
+            }
+            if !creative && !try_write_slot(mut sl[0u64], pid, sel, held.with_count(held.count - 1i32)) { return }
+            let spawned: u64 = marrow.WorldWrite.spawn_projectile_ex(spec)
+            if spawned == 0u64 && !creative {
+                let _ = try_write_slot(mut sl[0u64], pid, sel, held)
+                return
+            }
+            play_snd(BlockCoord.new(dim, pp.x.to_i32(), pp.y.to_i32(), pp.z.to_i32()), "tconstruct:throw.shuriken", 0.8f32, 1.0f32)
+            marrow.Core.cancel_event()
         }
     }
 }
@@ -1996,6 +2331,33 @@ priv fn hk_on_block_event(mut st: TcLiveState, bev: marrow.BlockHookEvent) needs
                     st.world.nodes[ni].pouring = true
                 }
                 st.world.nodes[ni].last_powered = pwr
+            } else if st.world.nodes[ni].block_hash == tc_hash("seared_fluid_cannon")
+                || st.world.nodes[ni].block_hash == tc_hash("scorched_fluid_cannon")
+                || st.world.nodes[ni].block_hash == tc_hash("end_fluid_cannon") {
+                let pwr: bool = marrow.WorldRead.redstone_get(pos.dim, pos.x, pos.y, pos.z) > 0u8
+                if pwr && !st.world.nodes[ni].last_powered {
+                    let got: FluidStack = st.world.nodes[ni].tank.drain(0u64, 50i64, false)
+                    if !got.is_empty() {
+                        let fac: u8 = st.world.nodes[ni].facing
+                        let fp: BlockCoord = pos.step(fac)
+                        let dx: f64 = (fp.x - pos.x).to_f64()
+                        let dy: f64 = (fp.y - pos.y).to_f64()
+                        let dz: f64 = (fp.z - pos.z).to_f64()
+                        let spec: marrow.ProjectileSpawnSpec = marrow.projectile_spawn_spec_default()
+                        spec.dim = pos.dim
+                        spec.entity_type_hash = tc_hash("fluid_spit")
+                        spec.pos = marrow.Vec3d { x: pos.x.to_f64() + 0.5f64 + dx * 0.65f64, y: pos.y.to_f64() + 0.5f64 + dy * 0.65f64, z: pos.z.to_f64() + 0.5f64 + dz * 0.65f64 }
+                        let spd: f64 = if st.world.nodes[ni].block_hash == tc_hash("end_fluid_cannon") { 2.0f64 } else { 1.4f64 }
+                        spec.vel = marrow.Vec3d { x: dx * spd, y: dy * spd + 0.1f64, z: dz * spd }
+                        spec.pickup_mode = marrow.PROJ_PICKUP_DISALLOWED
+                        if st.cat.fluid_temp_c(got.fluid_hash) >= 400i32 { spec.fire_secs = 5u16 }
+                        let _ = marrow.WorldWrite.spawn_projectile_ex(spec)
+                        st.world.nodes[ni].state_dirty = true
+                        st.world.revision += 1u64
+                        play_snd(pos, "minecraft:entity.llama.spit", 0.9f32, 0.8f32)
+                    }
+                }
+                st.world.nodes[ni].last_powered = pwr
             }
         }
     }
@@ -2061,6 +2423,22 @@ pub fn on_combat_damage() needs { marrow.Core, marrow.WorldRead, marrow.WorldWri
                         if lac > 0u8 && ci.target_id != 0u64 {
                             let _ = marrow.WorldWrite.entity_effect_ex(ci.target_id, tc_hash("bleeding"), 100i32, lac - 1u8, 0u8)
                         }
+                        if held.item_hash == tc_hash("dagger") && ci.target_id != 0u64 {
+                            let _ = marrow.WorldWrite.entity_set_invulnerable_time(ci.target_id, 10i32)
+                        }
+                        if tool_mod_level(sl[0u64].cat, ti, td, sl[0u64].cat.m_enderference) > 0u8 && ci.target_id != 0u64 {
+                            let _ = marrow.WorldWrite.entity_effect_ex(ci.target_id, tc_hash("enderference"), 100i32, 0u8, 0u8)
+                        }
+                        let frz: u8 = tool_mod_level(sl[0u64].cat, ti, td, sl[0u64].cat.m_freezing)
+                        if frz > 0u8 && ci.target_id != 0u64 {
+                            let _ = marrow.WorldWrite.entity_effect_ex(ci.target_id, full_hash("minecraft:slowness"), 80i32, std.num.min(3u8, frz - 1u8), 0u8)
+                        }
+                        if tool_mod_level(sl[0u64].cat, ti, td, sl[0u64].cat.m_enderporting) > 0u8 && ci.target_id != 0u64 {
+                            if marrow.WorldRead.entity_details(ai.EntityId { bits: ci.target_id }) is .Some(tdet) {
+                                let dim: i32 = marrow.WorldRead.player_dim(aid)
+                                let _ = marrow.WorldWrite.entity_teleport(ai.EntityId { bits: aid.to_u64() }, dim, tdet.pos, 0.0f32, 0.0f32, 0u32)
+                            }
+                        }
                         if held.item_hash == tc_hash("melting_pan") || held.item_hash == tc_hash("sledge_hammer") {
                             let p: marrow.Vec3d = marrow.WorldRead.player_pos(aid)
                             play_snd(BlockCoord.new(marrow.WorldRead.player_dim(aid), p.x.to_i32(), p.y.to_i32(), p.z.to_i32()), "tconstruct:bonk", 0.7f32, 1.0f32)
@@ -2070,7 +2448,9 @@ pub fn on_combat_damage() needs { marrow.Core, marrow.WorldRead, marrow.WorldWri
                         sl[0u64].world.rng = rng
                         if ch {
                             let nmid: u32 = intern_tool_meta(sl[0u64].cat, ti, td)
-                            write_player_slot(mut sl[0u64], aid, sel.to_u16(), TcStack.new(held.item_hash, nmid, 1u16, 1i32))
+                            if nmid != 0u32 && nmid != META_INVALID {
+                                let _ = try_write_slot(mut sl[0u64], aid, sel.to_u16(), TcStack.new(held.item_hash, nmid, 1u16, 1i32))
+                            }
                         }
                     }
                 }
@@ -2269,6 +2649,9 @@ pub fn on_craft_eval() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite 
         return
     }
 
+    // 2b. Extended custom crafting recipes (TBL-06: travelers gear, fake ingot/block, armor dyeing, tasty repair)
+    if handle_extra_craft_eval(sl[0u64].cat, ci, rh, n) { return }
+
     // 3. Retextured tables & anvils (exact pattern match + transfer wood/metal block texture!)
     let (out_h, slot_nm, tex_idx): (u64, str, u64) =
         if rh == tc_hash("tables/tinkers_anvil") || rh == tc_hash("tables/tinkers_forge") { (tc_hash("tinkers_anvil"), "top", 0u64) }
@@ -2353,6 +2736,10 @@ pub fn on_world_load() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite,
     if total <= 0i64 || total.to_u64() > TC_SAVE_MAX_BYTES {
         sl[0u64].world = TcWorld.new()
         sl[0u64].saved_rev = sl[0u64].world.revision
+        sl[0u64].meta_cache.clear()
+        sl[0u64].ctab_ready = false
+        sl[0u64].ctab_phase = 0u32
+        sl[0u64].ctab_pushed = false
         return
     }
     let buf: Vec<u8> = Vec.filled<u8>(total.to_u64(), 0u8)
@@ -2364,13 +2751,31 @@ pub fn on_world_load() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite,
         sl[0u64].world = TcWorld.new()
         return
     }
-    // Re-intern saved MCP1 blobs and remap meta_ids across all nodes
+    // Re-intern saved canonical MCP1 blobs and remap meta_ids across all nodes (zero meta_loss!)
+    sl[0u64].meta_cache.clear()
     let remap: Map<u32, u32> = Map.new<u32, u32>()
     let mi: u64 = 0u64
     while mi < dec.metas.len() {
         let old_id: u32 = dec.metas[mi].0
-        let new_id: u32 = marrow.WorldWrite.component_merge(0u32, dec.metas[mi].1.view_of())
-        if new_id != META_INVALID { let _ = remap.insert(old_id, new_id) }
+        let raw_m: [u8] = dec.metas[mi].1.view_of()
+        let new_id: u32 = marrow.WorldWrite.component_merge(0u32, raw_m)
+        if (new_id == META_INVALID || (new_id == 0u32 && raw_m.len() > 12u64)) && !raw_m.is_empty() {
+            let span: u32 = component.BLOOD_META_ID_MAX - component.BLOOD_META_ID_MIN
+            let bid: u32 = component.BLOOD_META_ID_MIN + (sl[0u64].next_blood_meta % span)
+            sl[0u64].next_blood_meta += 1u32
+            if marrow.WorldWrite.component_intern(bid, raw_m) {
+                new_id = bid
+            }
+        }
+        if new_id != META_INVALID {
+            let _ = remap.insert(old_id, new_id)
+            if new_id != 0u32 && sl[0u64].meta_cache.len() < 4096u64 {
+                let cp: Vec<u8> = Vec.with_capacity<u8>(raw_m.len())
+                let ck: u64 = 0u64
+                while ck < raw_m.len() { cp.push(raw_m[ck]); ck += 1u64 }
+                sl[0u64].meta_cache.push((new_id, move cp))
+            }
+        }
         mi += 1u64
     }
     let w: TcWorld = dec.world
@@ -2388,8 +2793,21 @@ pub fn on_world_load() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite,
         }
         ni += 1u64
     }
+    let pdi: u64 = 0u64
+    while pdi < w.pending_drops.len() {
+        let cur: TcStack = w.pending_drops[pdi].stack
+        if cur.meta_id != 0u32 {
+            if remap.lookup(cur.meta_id) is .Some(nm) {
+                w.pending_drops[pdi].stack = TcStack.new(cur.item_hash, nm, cur.max_stack, cur.count)
+            }
+        }
+        pdi += 1u64
+    }
     sl[0u64].world = w
     sl[0u64].saved_rev = sl[0u64].world.revision
+    sl[0u64].ctab_ready = false
+    sl[0u64].ctab_phase = 0u32
+    sl[0u64].ctab_pushed = false
     let eps_tmp: Vec<TcPortEp> = std.mem.take(mut sl[0u64].ports)
     portbus_register_all(mut eps_tmp, sl[0u64].world)
     sl[0u64].ports = move eps_tmp
@@ -2409,18 +2827,24 @@ pub fn on_world_save() needs { marrow.Core, marrow.WorldRead, marrow.Save } {
             let mid: u32 = sl[0u64].world.nodes[ni].items[s].meta_id
             if mid != 0u32 && mid != META_INVALID && !seen.contains(mid) {
                 let _ = seen.insert(mid)
-                let empty: [u8; 0] = []
-                let sz: i64 = marrow.WorldRead.component_export(mid, mut empty)
-                if sz > 0i64 && sz.to_u64() <= TC_SAVE_MAX_META_BYTES.to_u64() {
-                    let mb: Vec<u8> = Vec.filled<u8>(sz.to_u64(), 0u8)
-                    if marrow.WorldRead.component_export(mid, mut mb.view_of_mut()) == sz {
-                        metas.push((mid, move mb))
-                    }
+                if export_meta_with_cache(sl[0u64].meta_cache, mid) is .Some(mb) {
+                    metas.push((mid, move mb))
                 }
             }
             s += 1u64
         }
         ni += 1u64
+    }
+    let pdi: u64 = 0u64
+    while pdi < sl[0u64].world.pending_drops.len() {
+        let mid: u32 = sl[0u64].world.pending_drops[pdi].stack.meta_id
+        if mid != 0u32 && mid != META_INVALID && !seen.contains(mid) {
+            let _ = seen.insert(mid)
+            if export_meta_with_cache(sl[0u64].meta_cache, mid) is .Some(mb) {
+                metas.push((mid, move mb))
+            }
+        }
+        pdi += 1u64
     }
     let blob: Vec<u8> = encode_world_save(sl[0u64].world, metas)
     if marrow.Save.save_blob(TC_SAVE_BLOB_KEY, blob.view_of()) {
@@ -2478,7 +2902,25 @@ pub fn on_hud_2d() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.WorldRea
     let .Some(lease) = hk_claim() else { return }
     defer marrow.state_release<std.Box<TcLiveState>>(move lease)
     let sl: [TcLiveState] = std.Box.view_of_mut<TcLiveState>(mut lease.value)
-    if sl[0u64].screen.kind == .None { return }
+    if sl[0u64].screen.kind == .None {
+        let us: marrow.PlayerUseState = marrow.WorldRead.local_player_use_state(0.0f32)
+        let is_ranged: bool = us.is_using && !marrow.Ui.gui_screen_open()
+            && (us.item_hash == tc_hash("longbow") || us.item_hash == tc_hash("crossbow")
+                || us.item_hash == tc_hash("war_pick") || us.item_hash == tc_hash("javelin"))
+        if is_ranged {
+            if !sl[0u64].crosshair_suppressed {
+                let _ = marrow.Ui.set_hud_suppress(marrow.HUD_SUPPRESS_CROSSHAIR)
+                sl[0u64].crosshair_suppressed = true
+            }
+            let denom: f32 = if us.item_hash == tc_hash("crossbow") || us.item_hash == tc_hash("war_pick") { 25.0f32 } else { 20.0f32 }
+            let prog: f32 = std.num.clamp(us.ticks_using / denom, 0.0f32, 1.0f32)
+            render_tc_draw_reticle(prog)
+        } else if sl[0u64].crosshair_suppressed {
+            let _ = marrow.Ui.set_hud_suppress(0u32)
+            sl[0u64].crosshair_suppressed = false
+        }
+        return
+    }
     if !marrow.Ui.gui_screen_open() { return }
     let pid: u32 = if sl[0u64].screen.player_id != 0u32 { sl[0u64].screen.player_id } else { sl[0u64].local_pid }
     let inv: [TcStack; 36] = read_player_inv(sl[0u64], pid)
@@ -2648,7 +3090,24 @@ pub fn on_command_exec() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrit
             msg_player(pid, "Gave ${sl[0u64].cat.materials[mi.to_u64()].name} ${sl[0u64].cat.parts[pi.to_u64()].name}", false)
             return
         }
-        msg_player(pid, "Unknown tool or part: ${id}", false)
+        let tank_cap: i64 = if id == "copper_can" { CAP_COPPER_CAN } else {
+            match classify_node_block(ih) { .Some((_a, c, _b, _d)) => c, .None => 0i64 }
+        }
+        if tank_cap > 0i64 {
+            let arg: str = if tok.len() >= 4u64 { tok[3u64].clone() } else { "lava".clone() }
+            let ap: Vec<str> = arg.split(",")
+            let fnm: str = ap[0u64].clone()
+            let fh: u64 = if fnm == "lava" { full_hash("minecraft:lava") }
+                else if fnm == "water" { full_hash("minecraft:water") }
+                else if fnm.contains(":") { full_hash(fnm) }
+                else { tc_hash(fnm) }
+            let amt: i64 = if ap.len() >= 2u64 { std.num.clamp(parse_i32_or(ap[1u64], tank_cap.to_i32()).to_i64(), 1i64, tank_cap) } else { tank_cap }
+            let mid: u32 = intern_fluid_item_meta(sl[0u64].cat, FluidStack.new(fh, amt), tank_cap, id == "copper_can")
+            give_or_drop(mut sl[0u64], pid, TcStack.new(ih, mid, sl[0u64].cat.max_stack_of(ih), 1i32))
+            msg_player(pid, "Gave ${id} (${amt} mB ${sl[0u64].cat.fluid_name(fh)})", false)
+            return
+        }
+        msg_player(pid, "Unknown tool, part, or tank: ${id}", false)
         return
     }
 
@@ -2677,6 +3136,10 @@ pub fn on_command_exec() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrit
             }
             let lv: u8 = if tok.len() >= 5u64 { std.num.clamp(parse_i32_or(tok[4u64], 1i32), 1i32, 10i32).to_u8() } else { 1u8 }
             if tool_add_mod(mut td, mi, lv) {
+                if mi == sl[0u64].cat.m_overslime && td.overslime == 0i32 {
+                    let ts_os: ToolStats = compute_tool_stats(sl[0u64].cat, ti, td)
+                    if ts_os.overslime_cap > 0i32 { td.overslime = std.num.max(1i32, (ts_os.overslime_cap * 3i32) / 4i32) }
+                }
                 let mid: u32 = intern_tool_meta(sl[0u64].cat, ti, td)
                 write_player_slot(mut sl[0u64], pid, sel, TcStack.new(held.item_hash, mid, 1u16, 1i32))
                 msg_player(pid, "Added ${sl[0u64].cat.modifiers[mi.to_u64()].name} +${lv}", false)
@@ -2745,5 +3208,615 @@ pub fn on_command_exec() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrit
         write_player_slot(mut sl[0u64], pid, sel, TcStack.new(held.item_hash, mid, 1u16, 1i32))
         let btag: str = if td.broken { " (BROKEN)" } else { "" }
         msg_player(pid, "Durability: ${ts.max_dur - td.damage}/${ts.max_dur}${btag}", false)
+    }
+}
+// ---- Pillar M / O / P / Q Extended Hooks & Helpers ----
+
+@budget(max_heap_allocs: 0)
+priv fn book_index_of(ih: u64) -> i32 {
+    if ih == tc_hash("materials_and_you") { 0i32 }
+    else if ih == tc_hash("puny_smelting") { 1i32 }
+    else if ih == tc_hash("mighty_smelting") { 2i32 }
+    else if ih == tc_hash("tinkers_gadgetry") { 3i32 }
+    else if ih == tc_hash("fantastic_foundry") { 4i32 }
+    else if ih == tc_hash("encyclopedia") { 5i32 }
+    else { -1i32 }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn is_tc_armor_stand_item(ih: u64) -> bool {
+    ih == tc_hash("bamboo_armor_stand") || ih == tc_hash("bone_armor_stand")
+        || ih == tc_hash("necrotic_bone_armor_stand") || ih == tc_hash("clear_armor_stand")
+}
+
+@budget(max_heap_allocs: 0)
+priv fn is_tc_item_frame_item(ih: u64) -> bool {
+    ih == tc_hash("gold_item_frame") || ih == tc_hash("reversed_gold_item_frame")
+        || ih == tc_hash("diamond_item_frame") || ih == tc_hash("manyullyn_item_frame")
+        || ih == tc_hash("clear_item_frame") || ih == tc_hash("netherite_item_frame")
+}
+
+priv fn bump_momentum(mut st: TcLiveState, pid: u32) {
+    let now: u64 = st.server_tick
+    let i: u64 = 0u64
+    while i < st.momentum.len() {
+        if st.momentum[i].0 == pid {
+            let prev: u32 = if now <= st.momentum[i].2 + 60u64 { st.momentum[i].1 } else { 0u32 }
+            st.momentum[i] = (pid, std.num.min(32u32, prev + 1u32), now)
+            return
+        }
+        i += 1u64
+    }
+    if st.momentum.len() < 64u64 { st.momentum.push((pid, 1u32, now)) }
+}
+
+priv fn get_momentum(st: TcLiveState, pid: u32, now: u64) -> u32 {
+    let i: u64 = 0u64
+    while i < st.momentum.len() {
+        if st.momentum[i].0 == pid {
+            return if now <= st.momentum[i].2 + 60u64 { st.momentum[i].1 } else { 0u32 }
+        }
+        i += 1u64
+    }
+    0u32
+}
+
+priv fn tick_heaters_dynamic_fuel(mut st: TcLiveState) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = st.world.nodes.len()
+    let i: u64 = 0u64
+    while i < n {
+        if st.world.nodes[i].kind == .Heater && st.world.nodes[i].fuel_ticks <= 0i32
+            && !st.world.nodes[i].items.is_empty() && !st.world.nodes[i].items[0u64].is_empty() {
+            let pos: BlockCoord = st.world.nodes[i].pos
+            let above: BlockCoord = pos.offset(0i32, 1i32, 0i32)
+            let need_fuel: bool = if st.world.find(above) is .Some(ai2) {
+                let ak: NodeKind = st.world.nodes[ai2].kind
+                (ak == .Melter || ak == .Alloyer) && st.world.nodes[ai2].fuel_ticks <= 0i32
+                    && !st.world.nodes[ai2].items.is_empty() && !st.world.nodes[ai2].items[0u64].is_empty()
+            } else { false }
+            if need_fuel {
+                let s: TcStack = st.world.nodes[i].items[0u64]
+                if solid_fuel_ticks(s.item_hash) <= 0i32 {
+                    if marrow.WorldRead.item_fuel_info(pos.dim, s.item_hash, s.meta_id) is .Some(fi) {
+                        if fi.burn_ticks > 0i32 {
+                            if fi.remainder_hash != 0u64 && fi.remainder_meta_id != META_INVALID {
+                                let rem_s: TcStack = TcStack.new(fi.remainder_hash, fi.remainder_meta_id, st.cat.max_stack_of(fi.remainder_hash), 1i32)
+                                if s.count == 1i32 {
+                                    st.world.nodes[i].items[0u64] = rem_s
+                                } else {
+                                    st.world.nodes[i].items[0u64] = s.with_count(s.count - 1i32)
+                                    drop_or_queue(mut st, pos, rem_s)
+                                }
+                            } else {
+                                st.world.nodes[i].items[0u64] = s.with_count(s.count - 1i32)
+                            }
+                            st.world.nodes[i].fuel_ticks = fi.burn_ticks
+                            st.world.nodes[i].fuel_total = fi.burn_ticks
+                            st.world.nodes[i].fuel_temp = 800i32
+                            st.world.nodes[i].fuel_rate = 8i32
+                            st.world.nodes[i].active = true
+                            st.world.nodes[i].state_dirty = true
+                            st.world.revision += 1u64
+                        }
+                    }
+                }
+            }
+        }
+        i += 1u64
+    }
+}
+
+priv fn tick_player_traits(mut st: TcLiveState, now: u64) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if st.local_pid != 0u32 { track_player(mut st, st.local_pid) }
+    let pi: u64 = 0u64
+    while pi < st.players.len() {
+        let pid: u32 = st.players[pi]
+        pi += 1u64
+        if marrow.WorldRead.player_vitals(pid).is_none() { continue }
+        let eid: ai.EntityId = ai.EntityId { bits: pid.to_u64() }
+        let dim: i32 = marrow.WorldRead.player_dim(pid)
+        let pp: marrow.Vec3d = marrow.WorldRead.player_pos(pid)
+        let set_m: u32 = 0u32
+        let mult: f32 = 1.0f32
+        let bouncy: f32 = 0.0f32
+        let jumps: f32 = 0.0f32
+        let xp_mult: f32 = 1.0f32
+
+        let as_i: u16 = 36u16
+        while as_i <= 39u16 {
+            let arm: TcStack = sh_to_stack(st.cat, marrow.WorldRead.player_slot_get(pid, as_i))
+            if !arm.is_empty() && (st.cat.tool_by_hash.lookup(arm.item_hash) is .Some(ati)) {
+                let atd: ToolData = read_tool_meta(st.cat, ati, arm.meta_id)
+                if !atd.broken {
+                    if arm.item_hash == tc_hash("slime_boots") || tool_mod_level(st.cat, ati, atd, st.cat.m_bouncy) > 0u8 {
+                        bouncy = 0.9f32
+                    }
+                    let dj: u8 = tool_mod_level(st.cat, ati, atd, st.cat.m_double_jump)
+                    if dj > 0u8 { jumps += dj.to_f32() }
+                    if tool_mod_level(st.cat, ati, atd, st.cat.m_aqua_affinity) > 0u8 { set_m = set_m | marrow.TRAIT_NO_WATER_MINE_PENALTY }
+                    if tool_mod_level(st.cat, ati, atd, st.cat.m_golden) > 0u8 { set_m = set_m | marrow.TRAIT_PIGLIN_SAFE }
+                    if tool_mod_level(st.cat, ati, atd, st.cat.m_enderman_disguise) > 0u8 { set_m = set_m | marrow.TRAIT_GAZE_DISGUISED }
+                    if tool_mod_level(st.cat, ati, atd, st.cat.m_creeper_disguise) > 0u8 { set_m = set_m | marrow.TRAIT_REPEL_CREEPERS }
+                    if tool_mod_level(st.cat, ati, atd, st.cat.m_insulated) > 0u8 { set_m = set_m | marrow.TRAIT_NO_FREEZE }
+                    let exl: u8 = tool_mod_level(st.cat, ati, atd, st.cat.m_experienced)
+                    if exl > 0u8 { xp_mult += 0.25f32 * exl.to_f32() }
+                }
+            }
+            as_i += 1u16
+        }
+
+        let sel: u32 = marrow.WorldRead.player_selected_slot(pid.to_u64())
+        if sel <= 8u32 {
+            let held: TcStack = sh_to_stack(st.cat, marrow.WorldRead.player_slot_get(pid, sel.to_u16()))
+            if !held.is_empty() && (st.cat.tool_by_hash.lookup(held.item_hash) is .Some(ti)) {
+                let td: ToolData = read_tool_meta(st.cat, ti, held.meta_id)
+                if td.broken {
+                    mult = 0.05f32
+                } else {
+                    let ts: ToolStats = compute_tool_stats(st.cat, ti, td)
+                    let dw: u8 = tool_mod_level(st.cat, ti, td, st.cat.m_dwarven)
+                    if dw > 0u8 && pp.y < 64.0f64 {
+                        let depth: f32 = std.num.clamp((64.0f64 - pp.y).to_f32(), 0.0f32, 128.0f32)
+                        mult += (depth / 64.0f32) * 0.5f32 * dw.to_f32()
+                    }
+                    let mom: u8 = tool_mod_level(st.cat, ti, td, st.cat.m_momentum)
+                    if mom > 0u8 {
+                        let streak: u32 = get_momentum(st, pid, now)
+                        mult += (streak.to_f32() / 32.0f32) * 0.25f32 * mom.to_f32()
+                    }
+                    let hyd: u8 = tool_mod_level(st.cat, ti, td, st.cat.m_hydraulic)
+                    if hyd > 0u8 {
+                        set_m = set_m | marrow.TRAIT_NO_WATER_MINE_PENALTY
+                        let fsid: u32 = marrow.WorldRead.get_block(dim, pp.x.to_i32(), pp.y.to_i32(), pp.z.to_i32())
+                        if state_name_of(fsid).contains("water") { mult += 0.45f32 * hyd.to_f32() }
+                    }
+                    let ls: u8 = tool_mod_level(st.cat, ti, td, st.cat.m_lightspeed)
+                    if ls > 0u8 {
+                        let (bl, _sl) = marrow.WorldRead.light_at(dim, pp.x.to_i32(), pp.y.to_i32() + 1i32, pp.z.to_i32())
+                        if bl >= 5u8 { mult += ((bl - 4u8).to_f32() / 11.0f32) * 0.35f32 * ls.to_f32() }
+                    }
+                    let sb: u8 = tool_mod_level(st.cat, ti, td, st.cat.m_stonebound)
+                    if sb > 0u8 && td.damage > 0i32 && ts.max_dur > 0i32 {
+                        let frac: f32 = std.num.clamp(td.damage.to_f32() / ts.max_dur.to_f32(), 0.0f32, 1.0f32)
+                        mult += frac * 0.4f32 * sb.to_f32()
+                    }
+                    if tool_mod_level(st.cat, ti, td, st.cat.m_airborne) > 0u8 {
+                        set_m = set_m | marrow.TRAIT_NO_AIR_MINE_PENALTY
+                    }
+                    if st.cat.tools[ti.to_u64()].aoe_kind == 1u8 {
+                        if marrow.WorldRead.player_pose(pid) is .Some((ep, yaw, pitch)) {
+                            let yr: f64 = yaw.to_f64() * 0.0174532925f64
+                            let pr: f64 = pitch.to_f64() * 0.0174532925f64
+                            let cp: f64 = std.f64.cos(pr)
+                            let dir: marrow.Vec3d = marrow.Vec3d { x: -std.f64.sin(yr) * cp, y: -std.f64.sin(pr), z: std.f64.cos(yr) * cp }
+                            if marrow.WorldRead.raycast(dim, marrow.Vec3d { x: ep.x, y: ep.y + 1.62f64, z: ep.z }, dir, 5.0f32) is .Some(hit) {
+                                let csid: [u32; 1] = [marrow.WorldRead.get_block(dim, hit.x, hit.y, hit.z)]
+                                let cf: [marrow.BlockFacts; 1] = [marrow.block_facts_empty()]
+                                if marrow.WorldRead.block_facts(csid, mut cf) == 1u32 && cf[0u64].hardness > 0.05f32 {
+                                    let max_h: f32 = cf[0u64].hardness
+                                    let a: i32 = -1i32
+                                    while a <= 1i32 {
+                                        let b: i32 = -1i32
+                                        while b <= 1i32 {
+                                            let (nx, ny, nz) = if hit.face <= 1u8 { (hit.x + a, hit.y, hit.z + b) }
+                                                else if hit.face <= 3u8 { (hit.x + a, hit.y + b, hit.z) }
+                                                else { (hit.x, hit.y + b, hit.z + a) }
+                                            let ns: [u32; 1] = [marrow.WorldRead.get_block(dim, nx, ny, nz)]
+                                            let nf: [marrow.BlockFacts; 1] = [marrow.block_facts_empty()]
+                                            if ns[0u64] != 0u32 && marrow.WorldRead.block_facts(ns, mut nf) == 1u32 && nf[0u64].hardness > max_h {
+                                                max_h = nf[0u64].hardness
+                                            }
+                                            b += 1i32
+                                        }
+                                        a += 1i32
+                                    }
+                                    let ratio: f32 = std.num.clamp(cf[0u64].hardness / max_h, 0.05f32, 1.0f32)
+                                    let _ = marrow.WorldWrite.player_set_break_speed_mult(eid, dim, hit.x, hit.y, hit.z, ratio)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let managed: u32 = marrow.TRAIT_NO_AIR_MINE_PENALTY | marrow.TRAIT_NO_WATER_MINE_PENALTY
+            | marrow.TRAIT_PIGLIN_SAFE | marrow.TRAIT_GAZE_DISGUISED | marrow.TRAIT_REPEL_CREEPERS | marrow.TRAIT_NO_FREEZE
+        let mx: i32 = (mult * 100.0f32).to_i32()
+        let sig: u32 = set_m ^ ((bouncy * 10.0f32).to_u32() << 24u32) ^ (std.num.min(15u32, jumps.to_u32()) << 28u32)
+        let same: bool = false
+        let li: u64 = 0u64
+        while li < st.last_traits.len() {
+            if st.last_traits[li].0 == pid {
+                if st.last_traits[li].1 == sig && st.last_traits[li].2 == mx { same = true }
+                else { st.last_traits[li] = (pid, sig, mx) }
+                break
+            }
+            li += 1u64
+        }
+        if li == st.last_traits.len() && st.last_traits.len() < 64u64 {
+            st.last_traits.push((pid, sig, mx))
+        }
+        if !same {
+            let _ = marrow.WorldWrite.entity_set_traits(eid, set_m, managed & (~set_m), 0i16, 0i16)
+            let _ = marrow.WorldWrite.entity_set_trait_scalar(eid, marrow.TRAIT_STAT_BREAK_SPEED_MULT, mult)
+            let _ = marrow.WorldWrite.entity_set_trait_scalar(eid, marrow.TRAIT_STAT_BOUNCY, bouncy)
+            let _ = marrow.WorldWrite.entity_set_trait_scalar(eid, marrow.TRAIT_STAT_JUMP_COUNT, jumps)
+            let _ = marrow.WorldWrite.entity_set_trait_scalar(eid, marrow.TRAIT_STAT_XP_DROP_MULT, xp_mult)
+        }
+    }
+}
+
+priv fn build_creative_variants(mut st: TcLiveState) needs { marrow.WorldWrite } {
+    // Tick-slice interning so each server tick stays well inside the 256 KiB MCD1 delta ring.
+    if st.ctab_phase == 0u32 {
+        st.ctab_pushed = false
+        st.ctab_tools.clear()
+        st.ctab_parts.clear()
+        st.ctab_fluids.clear()
+
+        let ti: u64 = 0u64
+        while ti < st.cat.tools.len() && st.ctab_tools.len() < 2000u64 {
+            let td: ToolData = ToolData.default_for(st.cat, ti.to_u16())
+            let mid: u32 = intern_tool_meta(st.cat, ti.to_u16(), td)
+            if mid != META_INVALID {
+                st.ctab_tools.push(marrow.CreativeTabStack { item_hash: st.cat.tools[ti].item_hash, meta_id: mid, flags: 0u32 })
+            }
+            ti += 1u64
+        }
+        let cs_names: [(str, u8); 4] = [("upgrades", 1u8), ("abilities", 2u8), ("defense", 3u8), ("souls", 4u8)]
+        let ci: u64 = 0u64
+        while ci < 4u64 {
+            let mid: u32 = intern_creative_slot_meta(cs_names[ci].0, cs_names[ci].1)
+            if mid != META_INVALID {
+                st.ctab_tools.push(marrow.CreativeTabStack { item_hash: tc_hash("creative_slot"), meta_id: mid, flags: 0u32 })
+            }
+            ci += 1u64
+        }
+        st.ctab_tools.push(marrow.CreativeTabStack { item_hash: tc_hash("modifier_crystal"), meta_id: 0u32, flags: 0u32 })
+        st.ctab_phase = 1u32
+        return
+    }
+    if st.ctab_phase == 1u32 {
+        let showcase_tanks: [(str, u64, i64, i64); 4] = [
+            ("seared_fuel_tank", full_hash("minecraft:lava"), 4000i64, CAP_FUEL_TANK),
+            ("seared_fuel_gauge", tc_hash("molten_cobalt"), 3200i64, CAP_FUEL_TANK),
+            ("scorched_fuel_gauge", tc_hash("molten_manyullyn"), 3600i64, CAP_FUEL_TANK),
+            ("seared_ingot_gauge", tc_hash("molten_gold"), 2700i64, CAP_INGOT_TANK),
+        ]
+        let si: u64 = 0u64
+        while si < 4u64 {
+            let (tid, fh, amt, cap) = showcase_tanks[si]
+            let mid: u32 = intern_fluid_item_meta(st.cat, FluidStack.new(fh, amt), cap, false)
+            if mid != 0u32 && mid != META_INVALID {
+                st.ctab_fluids.push(marrow.CreativeTabStack { item_hash: tc_hash(tid), meta_id: mid, flags: 0u32 })
+            }
+            si += 1u64
+        }
+        let fi: u64 = 0u64
+        while fi < st.cat.fluids.len() && st.ctab_fluids.len() < 256u64 {
+            let fh: u64 = st.cat.fluids[fi].hash
+            let mid: u32 = intern_fluid_item_meta(st.cat, FluidStack.new(fh, CAP_COPPER_CAN), CAP_COPPER_CAN, true)
+            if mid != 0u32 && mid != META_INVALID {
+                st.ctab_fluids.push(marrow.CreativeTabStack { item_hash: tc_hash("copper_can"), meta_id: mid, flags: marrow.CREATIVE_TAB_STACK_PARENT_ONLY })
+            }
+            fi += 1u64
+        }
+        st.ctab_phase = 2u32
+        return
+    }
+    let pi: u64 = (st.ctab_phase - 2u32).to_u64()
+    let interned: u32 = 0u32
+    while pi < st.cat.parts.len() && st.ctab_parts.len() < 2048u64 && interned < 96u32 {
+        let need: u32 = st.cat.parts[pi].stat_bit
+        let ph: u64 = st.cat.parts[pi].item_hash
+        let mi: u64 = 0u64
+        while mi < st.cat.materials.len() && st.ctab_parts.len() < 2048u64 {
+            if (st.cat.materials[mi].stat_mask & need) != 0u32 && (st.cat.materials[mi].flags & 2u32) == 0u32 {
+                let mid: u32 = intern_part_meta(st.cat, pi.to_u16(), mi.to_u16())
+                if mid != META_INVALID {
+                    st.ctab_parts.push(marrow.CreativeTabStack { item_hash: ph, meta_id: mid, flags: 0u32 })
+                }
+                interned += 1u32
+            }
+            mi += 1u64
+        }
+        pi += 1u64
+    }
+    st.ctab_phase = pi.to_u32() + 2u32
+    if pi >= st.cat.parts.len() || st.ctab_parts.len() >= 2048u64 {
+        st.ctab_ready = true
+        st.ctab_pushed = false
+    }
+}
+
+priv fn handle_extra_craft_eval(cat: TcCatalog, ci: marrow.CraftInput, rh: u64, n: u64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if rh == tc_hash("armor_dyeing") {
+        let tool_s: TcStack = TcStack.empty()
+        let dye_col: Option<u32> = .None
+        let cnt: u32 = 0u32
+        let i: u64 = 0u64
+        while i < n {
+            let s: TcStack = sh_to_stack(cat, ci.slots[i])
+            if !s.is_empty() {
+                cnt += 1u32
+                if cat.tool_by_hash.lookup(s.item_hash) is .Some(ti) {
+                    if cat.tools[ti.to_u64()].armor_slot > 0u8 { tool_s = s }
+                } else { let dc: u32 = dye_rgb_of(s.item_hash); if dc != 0u32 { dye_col = .Some(dc) } }
+            }
+            i += 1u64
+        }
+        if cnt == 2u32 && !tool_s.is_empty() && (dye_col is .Some(col)) {
+            if cat.tool_by_hash.lookup(tool_s.item_hash) is .Some(ti) {
+                let td: ToolData = read_tool_meta(cat, ti, tool_s.meta_id)
+                td.dye_rgb = col
+                let mid: u32 = intern_tool_meta(cat, ti, td)
+                if mid != 0u32 && mid != META_INVALID {
+                    let _ = marrow.WorldWrite.set_craft_output(stack_to_sh(TcStack.new(tool_s.item_hash, mid, 1u16, 1i32)), [])
+                }
+            }
+        }
+        return true
+    }
+    if rh == tc_hash("tasty_crafting_table") {
+        let tool_s: TcStack = TcStack.empty()
+        let has_bacon: bool = false
+        let cnt: u32 = 0u32
+        let i: u64 = 0u64
+        while i < n {
+            let s: TcStack = sh_to_stack(cat, ci.slots[i])
+            if !s.is_empty() {
+                cnt += 1u32
+                if cat.tool_by_hash.contains(s.item_hash) { tool_s = s }
+                else if s.item_hash == tc_hash("bacon") { has_bacon = true }
+            }
+            i += 1u64
+        }
+        if cnt == 2u32 && !tool_s.is_empty() && has_bacon {
+            if cat.tool_by_hash.lookup(tool_s.item_hash) is .Some(ti) {
+                let td: ToolData = read_tool_meta(cat, ti, tool_s.meta_id)
+                if (td.damage > 0i32 || td.broken) && tool_mod_level(cat, ti, td, cat.m_tasty) > 0u8 {
+                    let _ = repair_tool(cat, ti, mut td, 25i32)
+                    let mid: u32 = intern_tool_meta(cat, ti, td)
+                    if mid != 0u32 && mid != META_INVALID {
+                        let _ = marrow.WorldWrite.set_craft_output(stack_to_sh(TcStack.new(tool_s.item_hash, mid, 1u16, 1i32)), [])
+                    }
+                }
+            }
+        }
+        return true
+    }
+    if rh == tc_hash("fake_ingot_to_block") {
+        if ci.width == 3u8 && ci.height == 3u8 && n == 9u64 {
+            let ok: bool = true
+            let i: u64 = 0u64
+            while i < 9u64 {
+                if ci.slots[i].key.bits != tc_hash("fake_ingot") { ok = false; break }
+                i += 1u64
+            }
+            if ok {
+                let _ = marrow.WorldWrite.set_craft_output(stack_to_sh(TcStack.new(tc_hash("fake_storage_block"), 0u32, 64u16, 1i32)), [])
+            }
+        }
+        return true
+    }
+    if rh == tc_hash("fake_block_to_ingots") {
+        if n == 1u64 && ci.slots[0u64].key.bits == tc_hash("fake_storage_block") {
+            let _ = marrow.WorldWrite.set_craft_output(stack_to_sh(TcStack.new(tc_hash("fake_ingot"), 0u32, 64u16, 9i32)), [])
+        }
+        return true
+    }
+    if rh == tc_hash("travelers_helmet") || rh == tc_hash("travelers_chestplate")
+        || rh == tc_hash("travelers_leggings") || rh == tc_hash("travelers_boots") || rh == tc_hash("travelers_shield") {
+        let .Some(ti) = cat.tool_by_hash.lookup(rh) else { return true }
+        let is_sh: bool = rh == tc_hash("travelers_shield")
+        if is_sh && ci.width == 3u8 && ci.height == 2u8 && n == 6u64 {
+            let c0: u64 = ci.slots[1u64].key.bits
+            let l0: u64 = ci.slots[3u64].key.bits
+            if ci.slots[0u64].key.bits == full_hash("minecraft:stick") && ci.slots[2u64].key.bits == full_hash("minecraft:stick")
+                && c0 != 0u64 && c0 == ci.slots[4u64].key.bits && l0 != 0u64 && l0 == ci.slots[5u64].key.bits {
+                if (cat.mat_item_by_hash.lookup(c0) is .Some(ci0)) && (cat.mat_item_by_hash.lookup(l0) is .Some(li0)) {
+                    let td: ToolData = ToolData.from_mats([cat.mat_items[ci0.to_u64()].mat_idx, cat.mat_items[li0.to_u64()].mat_idx, IDX_NONE_U16, IDX_NONE_U16, IDX_NONE_U16], 2u8)
+                    let mid: u32 = intern_tool_meta(cat, ti, td)
+                    if mid != 0u32 && mid != META_INVALID {
+                        let _ = marrow.WorldWrite.set_craft_output(stack_to_sh(TcStack.new(rh, mid, 1u16, 1i32)), [])
+                    }
+                }
+            }
+        } else if !is_sh && ci.width == 3u8 && ci.height == 3u8 && n == 9u64 {
+            let (c_idx, l_idx, ok_pat): (u64, u64, bool) = if rh == tc_hash("travelers_chestplate") {
+                (4u64, 0u64, ci.slots[1u64].key.bits == full_hash("minecraft:string")
+                    && ci.slots[0u64].key.bits == ci.slots[2u64].key.bits && ci.slots[0u64].key.bits == ci.slots[3u64].key.bits
+                    && ci.slots[0u64].key.bits == ci.slots[5u64].key.bits && ci.slots[0u64].key.bits == ci.slots[6u64].key.bits
+                    && ci.slots[0u64].key.bits == ci.slots[8u64].key.bits && ci.slots[4u64].key.bits == ci.slots[7u64].key.bits)
+            } else if rh == tc_hash("travelers_boots") {
+                (3u64, 6u64, ci.slots[0u64].key.bits == full_hash("minecraft:string") && ci.slots[2u64].key.bits == full_hash("minecraft:string")
+                    && marrow.stack_handle_is_empty(ci.slots[1u64]) && marrow.stack_handle_is_empty(ci.slots[4u64]) && marrow.stack_handle_is_empty(ci.slots[7u64])
+                    && ci.slots[3u64].key.bits == ci.slots[5u64].key.bits && ci.slots[6u64].key.bits == ci.slots[8u64].key.bits)
+            } else if rh == tc_hash("travelers_helmet") {
+                (6u64, 0u64, marrow.stack_handle_is_empty(ci.slots[1u64]) && marrow.stack_handle_is_empty(ci.slots[7u64])
+                    && ci.slots[0u64].key.bits == ci.slots[2u64].key.bits && ci.slots[0u64].key.bits == ci.slots[4u64].key.bits
+                    && ci.slots[6u64].key.bits == ci.slots[8u64].key.bits
+                    && (ci.slots[3u64].key.bits == full_hash("minecraft:glass_pane") || ci.slots[3u64].key.bits == tc_hash("clear_glass_pane"))
+                    && ci.slots[3u64].key.bits == ci.slots[5u64].key.bits)
+            } else {
+                (3u64, 0u64, marrow.stack_handle_is_empty(ci.slots[4u64]) && marrow.stack_handle_is_empty(ci.slots[7u64])
+                    && ci.slots[1u64].key.bits == full_hash("minecraft:string")
+                    && ci.slots[0u64].key.bits == ci.slots[2u64].key.bits && ci.slots[0u64].key.bits == ci.slots[6u64].key.bits
+                    && ci.slots[0u64].key.bits == ci.slots[8u64].key.bits && ci.slots[3u64].key.bits == ci.slots[5u64].key.bits)
+            }
+            if ok_pat {
+                let ch: u64 = ci.slots[c_idx].key.bits
+                let lh: u64 = ci.slots[l_idx].key.bits
+                if (cat.mat_item_by_hash.lookup(ch) is .Some(ci0)) && (cat.mat_item_by_hash.lookup(lh) is .Some(li0)) {
+                    let td: ToolData = ToolData.from_mats([cat.mat_items[ci0.to_u64()].mat_idx, cat.mat_items[li0.to_u64()].mat_idx, IDX_NONE_U16, IDX_NONE_U16, IDX_NONE_U16], 2u8)
+                    let mid: u32 = intern_tool_meta(cat, ti, td)
+                    if mid != 0u32 && mid != META_INVALID {
+                        let _ = marrow.WorldWrite.set_craft_output(stack_to_sh(TcStack.new(rh, mid, 1u16, 1i32)), [])
+                    }
+                }
+            }
+        }
+        return true
+    }
+    false
+}
+
+/// Handles custom projectile impacts: `glow_ball` (places `tconstruct:glow`), `efln_ball`
+/// (100%-drop mining explosion), `fireball`, and modular ranged/thrown modifiers.
+pub fn on_projectile_event(ev: marrow.ProjectileEvent) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let eh: u64 = ev.entity_type_hash
+    if eh == tc_hash("glow_ball") && ev.kind == marrow.PROJ_EV_HIT_BLOCK && ev.face <= 5u8 {
+        let tp: BlockCoord = BlockCoord.new(ev.dim, ev.bx, ev.by, ev.bz).step(ev.face)
+        if marrow.WorldRead.get_block(tp.dim, tp.x, tp.y, tp.z) == 0u32 {
+            if marrow.WorldRead.block_state_id("tconstruct:glow") is .Some(gsid) {
+                marrow.WorldWrite.set_block(tp.dim, tp.x, tp.y, tp.z, gsid)
+            }
+        }
+        return
+    }
+    if eh == tc_hash("efln_ball") && (ev.kind == marrow.PROJ_EV_HIT_BLOCK || ev.kind == marrow.PROJ_EV_HIT_ENTITY) {
+        let _ = marrow.WorldWrite.explode(ev.dim, ev.pos.x, ev.pos.y, ev.pos.z, 2.5f32, marrow.EXPLODE_BLOCKS | marrow.EXPLODE_DROPS, ev.owner)
+        return
+    }
+    if eh == tc_hash("fireball") && (ev.kind == marrow.PROJ_EV_HIT_BLOCK || ev.kind == marrow.PROJ_EV_HIT_ENTITY) {
+        let _ = marrow.WorldWrite.explode(ev.dim, ev.pos.x, ev.pos.y, ev.pos.z, 1.5f32, marrow.EXPLODE_FIRE, ev.owner)
+        return
+    }
+    if ev.kind == marrow.PROJ_EV_HIT_ENTITY && ev.target.bits != 0u64 {
+        if eh == tc_hash("arrow") || eh == tc_hash("crystalshot") || eh == tc_hash("thrown_shuriken") || eh == tc_hash("thrown_tool") {
+            let .Some(lease) = hk_claim() else { return }
+            defer marrow.state_release<std.Box<TcLiveState>>(move lease)
+            let sl: [TcLiveState] = std.Box.view_of_mut<TcLiveState>(mut lease.value)
+            let wh: u64 = if ev.weapon_hash != 0u64 { ev.weapon_hash } else { ev.item_hash }
+            let wm: u32 = if ev.weapon_hash != 0u64 { ev.weapon_meta_id } else { ev.item_meta_id }
+            if sl[0u64].cat.tool_by_hash.lookup(wh) is .Some(ti) {
+                let td: ToolData = read_tool_meta(sl[0u64].cat, ti, wm)
+                let pwr: u8 = tool_mod_level(sl[0u64].cat, ti, td, sl[0u64].cat.m_power)
+                if pwr > 0u8 {
+                    marrow.WorldWrite.set_damage_out(ev.damage + 1.0f32 * pwr.to_f32())
+                }
+                if tool_mod_level(sl[0u64].cat, ti, td, sl[0u64].cat.m_enderference) > 0u8 {
+                    let _ = marrow.WorldWrite.entity_effect_ex(ev.target.bits, tc_hash("enderference"), 100i32, 0u8, 0u8)
+                }
+                let lac: u8 = tool_mod_level(sl[0u64].cat, ti, td, sl[0u64].cat.m_lacerating)
+                if lac > 0u8 {
+                    let _ = marrow.WorldWrite.entity_effect_ex(ev.target.bits, tc_hash("bleeding"), 100i32, lac - 1u8, 0u8)
+                }
+                let fl: u8 = tool_mod_level(sl[0u64].cat, ti, td, sl[0u64].cat.m_fiery)
+                if fl > 0u8 {
+                    let _ = marrow.WorldWrite.entity_set_fire(ev.target, fl.to_i32() * 100i32)
+                }
+            }
+        }
+    }
+}
+
+/// Handles post-mitigation living damage (`thorns` reflection via `apply_damage_ex`).
+pub fn on_living_damaged(ev: marrow.LivingDamagedEvent) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    if ev.damage <= 0.0f32 || ev.victim.bits == 0u64 { return }
+    let vid: u32 = (ev.victim.bits & 0xFFFF_FFFFu64).to_u32()
+    if vid == 0u32 || marrow.WorldRead.player_vitals(vid).is_none() { return }
+    if ev.damage_type_hash == full_hash("minecraft:thorns") { return }
+    let .Some(lease) = hk_claim() else { return }
+    defer marrow.state_release<std.Box<TcLiveState>>(move lease)
+    let sl: [TcLiveState] = std.Box.view_of_mut<TcLiveState>(mut lease.value)
+    let thorns_lv: u32 = 0u32
+    let as_i: u16 = 36u16
+    while as_i <= 39u16 {
+        let arm: TcStack = sh_to_stack(sl[0u64].cat, marrow.WorldRead.player_slot_get(vid, as_i))
+        if !arm.is_empty() && (sl[0u64].cat.tool_by_hash.lookup(arm.item_hash) is .Some(ati)) {
+            let atd: ToolData = read_tool_meta(sl[0u64].cat, ati, arm.meta_id)
+            if !atd.broken {
+                thorns_lv += tool_mod_level(sl[0u64].cat, ati, atd, sl[0u64].cat.m_thorns).to_u32()
+            }
+        }
+        as_i += 1u16
+    }
+    if thorns_lv > 0u32 && ev.attacker.bits != 0u64 && ev.attacker.bits != ev.victim.bits {
+        let _ = marrow.WorldWrite.apply_damage_ex(ev.attacker, full_hash("minecraft:thorns"), std.num.min(8.0f32, thorns_lv.to_f32() * 1.5f32), ev.victim, 0u32, 0u8)
+    }
+}
+
+/// Handles all 7 upstream `tconstruct:effect_immunity` modifiers (`fireborn`, `mithridatism`,
+/// `shell_gut`, `slow_bones`, `withered`) via `WorldWrite.effect_apply_set_result`.
+pub fn on_effect_apply(ev: marrow.EffectApplyEvent) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    if (ev.flags & marrow.EFFECT_APPLY_EV_IS_PLAYER) == 0u8 || ev.player_id == 0u32 { return }
+    let eh: u64 = ev.effect_hash
+    let want_mod: str = if eh == full_hash("minecraft:poison") { "mithridatism" }
+        else if eh == full_hash("minecraft:hunger") || eh == full_hash("minecraft:nausea") { "shell_gut" }
+        else if eh == full_hash("minecraft:slowness") { "slow_bones" }
+        else if eh == full_hash("minecraft:wither") { "withered" }
+        else if eh == tc_hash("conductive") { "fireborn" }
+        else { return }
+    let .Some(lease) = hk_claim() else { return }
+    defer marrow.state_release<std.Box<TcLiveState>>(move lease)
+    let sl: [TcLiveState] = std.Box.view_of_mut<TcLiveState>(mut lease.value)
+    let m1: u16 = sl[0u64].cat.mod_by_hash.lookup(std.hash.xxh64(want_mod, 0u64)) ?? IDX_NONE_U16
+    let m2: u16 = if eh == full_hash("minecraft:poison") {
+        sl[0u64].cat.mod_by_hash.lookup(std.hash.xxh64("shell_gut", 0u64)) ?? IDX_NONE_U16
+    } else { IDX_NONE_U16 }
+    let as_i: u16 = 36u16
+    while as_i <= 39u16 {
+        let arm: TcStack = sh_to_stack(sl[0u64].cat, marrow.WorldRead.player_slot_get(ev.player_id, as_i))
+        if !arm.is_empty() && (sl[0u64].cat.tool_by_hash.lookup(arm.item_hash) is .Some(ati)) {
+            let atd: ToolData = read_tool_meta(sl[0u64].cat, ati, arm.meta_id)
+            if !atd.broken {
+                if (m1 != IDX_NONE_U16 && tool_mod_level(sl[0u64].cat, ati, atd, m1) > 0u8)
+                    || (m2 != IDX_NONE_U16 && tool_mod_level(sl[0u64].cat, ati, atd, m2) > 0u8) {
+                    let _ = marrow.WorldWrite.effect_apply_set_result(true, 0i32, 0i32)
+                    marrow.Core.cancel_event()
+                    return
+                }
+            }
+        }
+        as_i += 1u16
+    }
+}
+priv fn export_meta_with_cache(cache: Vec<(u32, Vec<u8>)>, mid: u32) -> Option<Vec<u8>> needs { marrow.WorldRead } {
+    if mid == 0u32 || mid == META_INVALID { return .None }
+    let empty: [u8; 0] = []
+    let sz: i64 = marrow.WorldRead.component_export(mid, mut empty)
+    if sz > 0i64 && sz.to_u64() <= TC_SAVE_MAX_META_BYTES.to_u64() {
+        let mb: Vec<u8> = Vec.filled<u8>(sz.to_u64(), 0u8)
+        if marrow.WorldRead.component_export(mid, mut mb.view_of_mut()) == sz {
+            return .Some(move mb)
+        }
+    }
+    let i: u64 = 0u64
+    while i < cache.len() {
+        if cache[i].0 == mid {
+            let src: [u8] = cache[i].1.view_of()
+            let cp: Vec<u8> = Vec.with_capacity<u8>(src.len())
+            let k: u64 = 0u64
+            while k < src.len() { cp.push(src[k]); k += 1u64 }
+            return .Some(move cp)
+        }
+        i += 1u64
+    }
+    .None
+}
+
+priv fn cache_node_metas(mut st: TcLiveState, ni: u64) needs { marrow.WorldRead } {
+    if ni >= st.world.nodes.len() || st.meta_cache.len() >= 4096u64 { return }
+    let s: u64 = 0u64
+    while s < st.world.nodes[ni].items.len() {
+        let mid: u32 = st.world.nodes[ni].items[s].meta_id
+        if mid != 0u32 && mid != META_INVALID {
+            let has: bool = false
+            let i: u64 = 0u64
+            while i < st.meta_cache.len() { if st.meta_cache[i].0 == mid { has = true; break }; i += 1u64 }
+            if !has && st.meta_cache.len() < 4096u64 {
+                let empty: [u8; 0] = []
+                let sz: i64 = marrow.WorldRead.component_export(mid, mut empty)
+                if sz > 0i64 && sz.to_u64() <= TC_SAVE_MAX_META_BYTES.to_u64() {
+                    let mb: Vec<u8> = Vec.filled<u8>(sz.to_u64(), 0u8)
+                    if marrow.WorldRead.component_export(mid, mut mb.view_of_mut()) == sz {
+                        st.meta_cache.push((mid, move mb))
+                    }
+                }
+            }
+        }
+        s += 1u64
     }
 }

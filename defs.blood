@@ -9,7 +9,9 @@ namespace tinkersconstruct
 // Exports `build_tinkersconstruct_mcnt_clot()` for `marrow fuse`.
 
 /// Total registered entity count.
-pub const TC_ENTITY_COUNT: u32 = 7u32
+pub const TC_ENTITY_COUNT: u32 = 23u32
+/// Number of custom `BuiltInRegistries.POTION` entries registered via `MEXT`/`MPOT`.
+pub const TC_POTION_COUNT: u32 = 11u32
 /// Total registered mob effect count.
 pub const TC_EFFECT_COUNT: u32 = 25u32
 /// Total registered particle count.
@@ -194,11 +196,11 @@ priv fn register_state_props(mut b: content.ContentPackBuilder) {
     add_prop(mut b, TC_NS, "northeast", "false,true", content.PROP_BOOL, 1u8, 2u16)
     add_prop(mut b, TC_NS, "northwest", "false,true", content.PROP_BOOL, 1u8, 2u16)
     add_prop(mut b, TC_NS, "stage", "start,middle,end", content.PROP_ENUM, 2u8, 3u16)
-    // Channel 3-state directional properties (McntDefs extracts propName after ':')
-    add_prop(mut b, TC_CH_NS, "north", "none,in,out", content.PROP_ENUM, 2u8, 3u16)
-    add_prop(mut b, TC_CH_NS, "south", "none,in,out", content.PROP_ENUM, 2u8, 3u16)
-    add_prop(mut b, TC_CH_NS, "east", "none,in,out", content.PROP_ENUM, 2u8, 3u16)
-    add_prop(mut b, TC_CH_NS, "west", "none,in,out", content.PROP_ENUM, 2u8, 3u16)
+    // Channel 3-state directional properties (scoped TBL_STATE_PROP; propName = segment after '/')
+    add_prop(mut b, TC_NS, "channel/north", "none,in,out", content.PROP_ENUM, 2u8, 3u16)
+    add_prop(mut b, TC_NS, "channel/south", "none,in,out", content.PROP_ENUM, 2u8, 3u16)
+    add_prop(mut b, TC_NS, "channel/east", "none,in,out", content.PROP_ENUM, 2u8, 3u16)
+    add_prop(mut b, TC_NS, "channel/west", "none,in,out", content.PROP_ENUM, 2u8, 3u16)
 }
 
 priv fn register_fluids(mut b: content.ContentPackBuilder) {
@@ -247,6 +249,7 @@ priv fn register_fluids(mut b: content.ContentPackBuilder) {
                     if is_unp { mf = mf | content.MFLX_NO_BLOCK | content.MFLX_NO_BUCKET_PICKUP }
                     if !has_tint { mf = mf | content.MFLX_NO_TINT }
                     if is_trans { mf = mf | content.MFLX_TRANSLUCENT }
+                    if is_inv { mf = mf | content.MFLX_INVERTED_FLOW }
                     if is_hot || burn_s > 0i32 || has_eff { mf = mf | content.MFLX_ENTITY_INSIDE_EVENT }
                     fex.flags = mf
                     fex.slope_find_dist = std.num.clamp(parse_u32_or(p[11u64], 4u32), 1u32, 8u32).to_u8()
@@ -302,7 +305,22 @@ priv fn register_blocks(mut b: content.ContentPackBuilder) {
                         flags: if id == "blood_vanilla_slime_grass" || id == "ichor_vanilla_slime_grass" { flags & 0xFFFF_FFFDu32 } else { flags }, state_bits: sbits, model_id: 0u32, loot_table_id: 0u32,
                         map_color: mapcol,
                     }
-                    if base == 0u32 || base == 16u32 {
+                    let is_standing_head: bool = is_tc_mob_head(id)
+                    let is_wall_head: bool = is_tc_wall_head(id)
+                    let is_potted: bool = id.starts_with("potted_")
+                    if is_standing_head {
+                        def.state_bits = 0u16
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.skull())
+                        register_tc_skull(mut b, id)
+                    } else if is_wall_head {
+                        def.state_bits = 0u16
+                        let stem: str = id[0u64..(id.len() - 10u64)].clone()
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.wall_skull("tconstruct:${stem}_head"))
+                    } else if is_potted {
+                        def.state_bits = 0u16
+                        let plant: str = id[7u64..id.len()].clone()
+                        b.add_block_with_base(TC_NS, id, def, content.BlockBase.flower_pot("tconstruct:${plant}"))
+                    } else if base == 0u32 || base == 16u32 {
                         b.add_block(TC_NS, id, def)
                     } else if base == 1u32 {
                         b.add_block_with_base(TC_NS, id, def, content.BlockBase.stairs(base_arg))
@@ -345,7 +363,7 @@ priv fn register_blocks(mut b: content.ContentPackBuilder) {
                                 let pn: str = ps[k].clone()
                                 if pn.starts_with("ch:") {
                                     let sub: str = pn[3u64..pn.len()].clone()
-                                    ph.push(content.id_hash(TC_CH_NS, sub))
+                                    ph.push(content.id_hash(TC_NS, "channel/${sub}"))
                                 } else {
                                     ph.push(tc_hash(pn))
                                 }
@@ -353,20 +371,43 @@ priv fn register_blocks(mut b: content.ContentPackBuilder) {
                             }
                             let _ = b.set_block_state_props(TC_NS, id, ph.view_of())
                         }
-                        if mblx != 0u32 || bounce_x100 > 0i32 {
+                        let skip_same: bool = (id.ends_with("_glass") && !id.ends_with("_pane"))
+                            || id == "sky_slime" || id == "ichor_slime" || id == "ender_slime" || id == "cheese_block"
+                        let mblx2: u32 = mblx
+                            | (if skip_same { content.MBLX_SKIP_SAME_NEIGHBOR } else { 0u32 })
+                            | (if is_standing_head || is_wall_head { content.MBLX_PROPAGATES_SKYLIGHT } else { 0u32 })
+                            | (if id.ends_with("_fluid_cannon") { content.MBLX_NEIGHBOR_EVENT } else { 0u32 })
+                        if mblx2 != 0u32 || bounce_x100 > 0i32 || is_standing_head || is_wall_head {
                             let ex: content.BlockExtras = content.block_extras_default()
-                            ex.flags = mblx
+                            ex.flags = mblx2
                             if bounce_x100 > 0i32 {
                                 ex.bounce_living = bounce_x100.to_f32() * 0.01f32
                                 ex.fall_damage_mult = 0.0f32
                             }
-                            if (mblx & content.MBLX_IGNITED_BY_LAVA) != 0u32 {
+                            if (mblx2 & content.MBLX_IGNITED_BY_LAVA) != 0u32 {
                                 ex.fire_ignite = 5u16
                                 ex.fire_burn = 20u16
                             }
+                            if is_standing_head || is_wall_head {
+                                ex.push_reaction = content.PUSH_POPPED
+                            }
+                            if is_wall_head {
+                                let stem: str = id[0u64..(id.len() - 10u64)].clone()
+                                ex.clone_item_hash = tc_hash("${stem}_head")
+                            }
                             let _ = b.set_block_extras(TC_NS, id, ex)
                         }
-                        if shape != 0u32 {
+                        if id == "sky_slime" {
+                            b.set_block_sticky(TC_NS, id, content.STICKY_ALL)
+                        } else if id == "ichor_slime" {
+                            b.set_block_sticky(TC_NS, id, content.STICKY_NOT_SELF)
+                        } else if id == "ender_slime" {
+                            b.set_block_sticky(TC_NS, id, content.STICKY_SELF_ONLY)
+                        }
+                        if id == "clear_tinted_glass" || id == "seared_tinted_glass" || id == "scorched_tinted_glass" {
+                            b.set_block_light_dampen_full(TC_NS, id, true)
+                        }
+                        if shape != 0u32 && !is_standing_head && !is_wall_head && !is_potted {
                             apply_block_shape(mut b, id, shape)
                         }
                     }
@@ -464,10 +505,13 @@ priv fn register_items(mut b: content.ContentPackBuilder) {
                         else if id.starts_with("slime_") || id == "slimy_chestplate" { ex.equip_sound = "tconstruct:equip.slime".clone() }
                     }
                     if tab == 1u32 && max_stack == 1u16 {
-                        ex.flags = ex.flags | content.MITX_FLAG_NO_REEQUIP_ANIM | content.MITX_FLAG_HAS_TOOL_DAMAGE | content.MITX_FLAG_HAS_WEAPON_DAMAGE
+                        ex.flags = ex.flags | content.MITX_FLAG_NO_REEQUIP_ANIM | content.MITX_FLAG_NO_BREAK_RESET | content.MITX_FLAG_HAS_TOOL_DAMAGE | content.MITX_FLAG_HAS_WEAPON_DAMAGE
+                        if id == "sword" || id == "cleaver" || id == "scythe" {
+                            ex.flags = ex.flags | content.MITX_FLAG_CAN_SWEEP
+                        }
                         ex.tool_damage_per_block = 0u8
                         ex.weapon_damage_per_attack = 0u8
-                        // MITD custom durability / overslime bar
+                        // MITD primary bar: durability (never destroyed at 0)
                         let _ = b.set_item_bar_def(TC_NS, id, content.ItemBarDef {
                             value_key: KEY_BAR_VAL.clone(),
                             max_key: KEY_BAR_MAX.clone(),
@@ -478,7 +522,24 @@ priv fn register_items(mut b: content.ContentPackBuilder) {
                             fixed_rgb: 0x00FF00u32,
                             flags: content.BAR_FLAG_ROUND_WIDTH,
                         })
-                    } else if is_tank_item(id) {
+                        // MITD v2 secondary stacked bar: overslime shield (y+11 when damaged, y+13 when full!)
+                        let _ = b.set_item_secondary_bar_def(TC_NS, id, content.ItemBarDef {
+                            value_key: KEY_OS_VAL.clone(),
+                            max_key: KEY_OS_MAX.clone(),
+                            color_key: "".clone(),
+                            default_max: 50u64,
+                            vis_mode: content.BAR_VIS_NON_EMPTY,
+                            color_mode: content.BAR_COLOR_FIXED_RGB,
+                            fixed_rgb: OVERSLIME_BAR_RGB,
+                            flags: content.BAR_FLAG_ROUND_WIDTH | content.BAR_FLAG_SECONDARY_ROW,
+                        })
+                    }
+                    if id == "materials_and_you" || id == "puny_smelting" || id == "mighty_smelting"
+                        || id == "tinkers_gadgetry" || id == "fantastic_foundry" || id == "encyclopedia" {
+                        ex.flags = ex.flags | content.MITX_FLAG_LECTERN_BOOK
+                    }
+                    register_tc_item_ext2(mut b, id)
+                    if is_tank_item(id) {
                         let _ = b.set_item_bar_def(TC_NS, id, content.ItemBarDef {
                             value_key: KEY_BAR_VAL.clone(),
                             max_key: KEY_BAR_MAX.clone(),
@@ -542,16 +603,139 @@ priv fn register_items(mut b: content.ContentPackBuilder) {
     }
 }
 
-priv fn add_slime_mob(mut b: content.ContentPackBuilder, id: str, hp: f32, dmg: f32, speed: f32, range: u16) {
+priv fn is_tc_mob_head(id: str) -> bool {
+    id == "blaze_head" || id == "enderman_head" || id == "stray_head"
+        || id == "husk_head" || id == "drowned_head" || id == "spider_head"
+        || id == "cave_spider_head" || id == "piglin_brute_head" || id == "zombified_piglin_head"
+}
+
+priv fn is_tc_wall_head(id: str) -> bool {
+    id == "blaze_wall_head" || id == "enderman_wall_head" || id == "stray_wall_head"
+        || id == "husk_wall_head" || id == "drowned_wall_head" || id == "spider_wall_head"
+        || id == "cave_spider_wall_head" || id == "piglin_brute_wall_head" || id == "zombified_piglin_wall_head"
+}
+
+priv fn register_tc_skull(mut b: content.ContentPackBuilder, id: str) {
+    if id == "blaze_head" {
+        b.set_block_skull(TC_NS, id, "minecraft:textures/entity/blaze/blaze.png", "", content.SKULL_PRESET_MOB, 0u8, 64u16, 32u16, "minecraft:entity.blaze.ambient")
+    } else if id == "enderman_head" {
+        b.set_block_skull(TC_NS, id, "minecraft:textures/entity/enderman/enderman.png", "minecraft:textures/entity/enderman/enderman_eyes.png", content.SKULL_PRESET_ENDERMAN, content.SKULL_FLAG_OVERLAY_EMISSIVE, 64u16, 32u16, "minecraft:entity.enderman.ambient")
+    } else if id == "stray_head" {
+        b.set_block_skull(TC_NS, id, "minecraft:textures/entity/skeleton/stray.png", "minecraft:textures/entity/skeleton/stray_overlay.png", content.SKULL_PRESET_MOB, 0u8, 64u16, 32u16, "minecraft:entity.stray.ambient")
+    } else if id == "husk_head" {
+        b.set_block_skull(TC_NS, id, "minecraft:textures/entity/zombie/husk.png", "", content.SKULL_PRESET_MOB, 0u8, 64u16, 64u16, "minecraft:entity.husk.ambient")
+    } else if id == "drowned_head" {
+        b.set_block_skull(TC_NS, id, "minecraft:textures/entity/zombie/drowned.png", "minecraft:textures/entity/zombie/drowned_outer_layer.png", content.SKULL_PRESET_MOB, 0u8, 64u16, 64u16, "minecraft:entity.drowned.ambient")
+    } else if id == "spider_head" {
+        b.set_block_skull(TC_NS, id, "minecraft:textures/entity/spider/spider.png", "minecraft:textures/entity/spider/spider_eyes.png", content.SKULL_PRESET_SPIDER, content.SKULL_FLAG_OVERLAY_EMISSIVE, 64u16, 32u16, "minecraft:entity.spider.ambient")
+    } else if id == "cave_spider_head" {
+        b.set_block_skull(TC_NS, id, "minecraft:textures/entity/spider/cave_spider.png", "minecraft:textures/entity/spider/spider_eyes.png", content.SKULL_PRESET_SPIDER, content.SKULL_FLAG_OVERLAY_EMISSIVE, 64u16, 32u16, "minecraft:entity.spider.ambient")
+    } else if id == "piglin_brute_head" {
+        b.set_block_skull(TC_NS, id, "minecraft:textures/entity/piglin/piglin_brute.png", "", content.SKULL_PRESET_PIGLIN, 0u8, 64u16, 64u16, "minecraft:entity.piglin_brute.ambient")
+    } else if id == "zombified_piglin_head" {
+        b.set_block_skull(TC_NS, id, "minecraft:textures/entity/piglin/zombified_piglin.png", "", content.SKULL_PRESET_PIGLIN, 0u8, 64u16, 64u16, "minecraft:entity.zombified_piglin.ambient")
+    }
+}
+
+priv fn register_tc_item_ext2(mut b: content.ContentPackBuilder, id: str) {
+    let e2: content.ItemExt2Spec = content.item_ext2_empty()
+    let any: bool = false
+    if id == "longbow" {
+        e2.item_base = content.ITEM_BASE_BOW
+        e2.proj_range = 20u16; e2.draw_ticks = 20u16; e2.velocity_mult = 1.15f32; e2.draw_speed_mult = 1.0f32
+        any = true
+    } else if id == "crossbow" {
+        e2.item_base = content.ITEM_BASE_CROSSBOW
+        e2.flags = content.MIT2_FLAG_ALLOW_FIREWORKS
+        e2.proj_range = 16u16; e2.draw_ticks = 25u16; e2.velocity_mult = 1.1f32; e2.draw_speed_mult = 1.0f32
+        any = true
+    } else if id == "war_pick" {
+        e2.item_base = content.ITEM_BASE_CROSSBOW
+        e2.proj_range = 12u16; e2.draw_ticks = 25u16; e2.velocity_mult = 1.0f32
+        any = true
+    } else if id == "arrow" {
+        e2.item_base = content.ITEM_BASE_ARROW
+        e2.ref_id = "tconstruct:arrow".clone()
+        any = true
+    } else if id == "crystalshot" {
+        e2.item_base = content.ITEM_BASE_ARROW
+        e2.ref_id = "tconstruct:crystalshot".clone()
+        any = true
+    } else if id == "fishing_rod" {
+        e2.item_base = content.ITEM_BASE_FISHING_ROD
+        any = true
+    } else if id == "kama" || id == "scythe" {
+        e2.item_base = content.ITEM_BASE_SHEARS
+        e2.block_transformer_id = "minecraft:hoe".clone()
+        any = true
+    } else if id == "hand_axe" || id == "broad_axe" || id == "mattock" || id == "minotaur_axe" {
+        e2.block_transformer_id = "minecraft:axe".clone()
+        e2.disable_blocking_secs = 5.0f32
+        any = true
+    } else if id == "excavator" || id == "pickadze" {
+        e2.block_transformer_id = "minecraft:shovel".clone()
+        any = true
+    } else if id == "plate_shield" || id == "travelers_shield" || id == "battlesign" {
+        e2.flags = content.MIT2_FLAG_BLOCKS_ATTACKS
+        e2.block_delay_secs = 0.0f32; e2.block_damage_factor = 1.0f32; e2.block_angle_deg = 120.0f32
+        any = true
+    } else if id == "dagger" {
+        e2.armor_pierce_pct = 0.25f32
+        any = true
+    }
+    if any { b.set_item_ext2(TC_NS, id, e2) }
+}
+
+priv fn add_slime_mob(mut b: content.ContentPackBuilder, id: str, hp: f32, dmg: f32, speed: f32, range: u16, extra_flags: u32) {
     b.add_entity(TC_NS, id, content.EntityDef {
         id_hash: 0u64, name_off: 0u32, name_len: 0u32,
-        width: 1.02f32, height: 1.02f32, eye_height: 0.62f32,
+        width: 0.52f32, height: 0.52f32, eye_height: 0.325f32,
         max_hp: hp, move_speed: speed, attack_dmg: dmg, armor: 0.0f32,
         tracking_range: range, update_interval: 3u8,
         spawn_group: content.SPAWN_MONSTER,
-        flags: content.ENT_PUSHABLE | content.ENT_SUMMONABLE | content.ENT_SAVEABLE | content.ENT_HOSTILE | content.ENT_MOB_RENDERER,
+        flags: content.ENT_PUSHABLE | content.ENT_SUMMONABLE | content.ENT_SAVEABLE | content.ENT_HOSTILE,
         model_id: 0u32,
     })
+    let _ = b.set_entity_slime(TC_NS, id, "tconstruct:textures/entity/${id}.png", "tconstruct:${id}", extra_flags, 0u32, 2u8)
+    b.set_spawn_placement(TC_NS, id, content.SPAWN_PLACE_ON_GROUND, content.SPAWN_HM_MOTION_BLOCKING_NO_LEAVES, content.SPAWN_PRED_MOB)
+}
+
+priv fn add_proj_def(mut b: content.ContentPackBuilder, id: str, w: f32, h: f32, dmg: f32) {
+    b.add_entity(TC_NS, id, content.EntityDef {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32,
+        width: w, height: h, eye_height: h * 0.5f32,
+        max_hp: 1.0f32, move_speed: 0.0f32, attack_dmg: dmg, armor: 0.0f32,
+        tracking_range: 64u16, update_interval: 10u8,
+        spawn_group: content.SPAWN_MISC,
+        flags: content.ENT_SUMMONABLE,
+        model_id: 0u32,
+    })
+}
+
+priv fn add_armor_stand_ent(mut b: content.ContentPackBuilder, id: str, tex_name: str, extra_flags: u32) {
+    b.add_entity(TC_NS, id, content.EntityDef {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32,
+        width: 0.5f32, height: 1.975f32, eye_height: 1.7775f32,
+        max_hp: 20.0f32, move_speed: 0.0f32, attack_dmg: 0.0f32, armor: 0.0f32,
+        tracking_range: 64u16, update_interval: 3u8,
+        spawn_group: content.SPAWN_MISC,
+        flags: content.ENT_SUMMONABLE | content.ENT_SAVEABLE,
+        model_id: 0u32,
+    })
+    let _ = b.set_entity_armor_stand(TC_NS, id, "tconstruct:textures/entity/armorstand/${tex_name}.png", tc_hash(id), extra_flags, 0u32)
+}
+
+priv fn add_item_frame_ent(mut b: content.ContentPackBuilder, id: str, extra_flags: u32) {
+    b.add_entity(TC_NS, id, content.EntityDef {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32,
+        width: 0.5f32, height: 0.5f32, eye_height: 0.0f32,
+        max_hp: 1.0f32, move_speed: 0.0f32, attack_dmg: 0.0f32, armor: 0.0f32,
+        tracking_range: 64u16, update_interval: 20u8,
+        spawn_group: content.SPAWN_MISC,
+        flags: content.ENT_SUMMONABLE | content.ENT_SAVEABLE,
+        model_id: 0u32,
+    })
+    let _ = b.set_entity_item_frame(TC_NS, id, "", tc_hash(id), extra_flags, 0u32)
 }
 
 priv fn add_thrown(mut b: content.ContentPackBuilder, id: str, dmg: f32, gravity: f32, fullbright: bool) {
@@ -610,21 +794,62 @@ pub fn build_content_defs() -> Vec<u8> {
     register_fluids(mut b)
     register_blocks(mut b)
 
-    // 7 entities (3 slime mobs + 4 thrown gadgets)
-    add_slime_mob(mut b, "sky_slime", 16.0f32, 3.0f32, 0.3f32, 20u16)
-    add_slime_mob(mut b, "ender_slime", 20.0f32, 4.0f32, 0.32f32, 32u16)
-    add_slime_mob(mut b, "terracube", 16.0f32, 3.0f32, 0.25f32, 16u16)
+    // 23 entities: 3 ENT_BASE_SLIME + 4 thrown gadgets + 6 ranged/fluid projectiles + 4 armor stands + 6 item frames
+    add_slime_mob(mut b, "sky_slime", 16.0f32, 3.0f32, 0.3f32, 20u16, 0u32)
+    add_slime_mob(mut b, "ender_slime", 20.0f32, 4.0f32, 0.32f32, 32u16, 0u32)
+    add_slime_mob(mut b, "terracube", 16.0f32, 3.0f32, 0.25f32, 16u16, 0u32)
     add_thrown(mut b, "glow_ball", 0.0f32, 0.03f32, true)
     add_thrown(mut b, "efln_ball", 0.0f32, 0.03f32, false)
     add_thrown(mut b, "flint_shuriken", 4.0f32, 0.01f32, false)
     add_thrown(mut b, "quartz_shuriken", 5.0f32, 0.01f32, false)
+
+    add_proj_def(mut b, "arrow", 0.5f32, 0.5f32, 2.0f32)
+    let _ = b.set_entity_arrow(TC_NS, "arrow", tc_hash("arrow"), 2.0f32, full_hash("minecraft:entity.arrow.hit"), "minecraft:textures/entity/projectiles/arrow.png", 0.6f32, 0u8)
+    add_proj_def(mut b, "crystalshot", 0.5f32, 0.5f32, 2.5f32)
+    let _ = b.set_entity_arrow(TC_NS, "crystalshot", tc_hash("crystalshot"), 2.5f32, full_hash("minecraft:entity.arrow.hit"), "tconstruct:textures/entity/arrow/amethyst.png", 0.7f32, content.ENT_BASE_FLAG_FULL_BRIGHT)
+    add_proj_def(mut b, "thrown_shuriken", 0.35f32, 0.35f32, 4.0f32)
+    let _ = b.set_entity_thrown_weapon(TC_NS, "thrown_shuriken", tc_hash("shuriken"), 4.0f32, tc_hash("stone_hit"), content.PROJ_RENDER_SPIN_YAW_FLAT, 1.0f32, 0.75f32, 36.0f32, 0u8)
+    add_proj_def(mut b, "thrown_tool", 0.5f32, 0.5f32, 6.0f32)
+    let _ = b.set_entity_thrown_weapon(TC_NS, "thrown_tool", tc_hash("javelin"), 6.0f32, full_hash("minecraft:item.trident.hit"), content.PROJ_RENDER_ORIENTED, 1.25f32, 0.85f32, 0.0f32, content.ENT_BASE_FLAG_NO_DESPAWN)
+    add_proj_def(mut b, "fluid_spit", 0.25f32, 0.25f32, 3.0f32)
+    let _ = b.set_entity_base(TC_NS, "fluid_spit", content.EntityBaseDef {
+        kind: content.ENT_BASE_THROWN_ITEM, break_particle_count: 10u8,
+        flags: content.ENT_BASE_FLAG_FULL_BRIGHT | content.ENT_BASE_FLAG_NO_DISPENSE,
+        hit_damage: 3.0f32, gravity: 0.03f32, render_scale: 0.9f32,
+        default_item_hash: tc_hash("glow_ball"), hit_sound_hash: full_hash("minecraft:entity.generic.splash"),
+    })
+    add_proj_def(mut b, "fireball", 0.31f32, 0.31f32, 5.0f32)
+    let _ = b.set_entity_base(TC_NS, "fireball", content.EntityBaseDef {
+        kind: content.ENT_BASE_THROWN_ITEM, break_particle_count: 12u8,
+        flags: content.ENT_BASE_FLAG_FULL_BRIGHT | content.ENT_BASE_FLAG_NO_DISPENSE | content.ENT_BASE_FLAG_NO_GRAVITY,
+        hit_damage: 5.0f32, gravity: 0.0f32, render_scale: 1.0f32,
+        default_item_hash: full_hash("minecraft:fire_charge"), hit_sound_hash: full_hash("minecraft:entity.blaze.shoot"),
+    })
+
+    // 4 FancyArmorStand variants
+    add_armor_stand_ent(mut b, "bamboo_armor_stand", "bamboo", content.MENX_FLAG_SMALL)
+    add_armor_stand_ent(mut b, "bone_armor_stand", "bone", content.MENX_FLAG_SHOW_ARMS)
+    add_armor_stand_ent(mut b, "necrotic_bone_armor_stand", "necrotic_bone", content.MENX_FLAG_SHOW_ARMS | content.MENX_FLAG_FULL_BRIGHT)
+    add_armor_stand_ent(mut b, "clear_armor_stand", "clear", content.MENX_FLAG_HIDE_WHEN_OCCUPIED | content.MENX_FLAG_NO_BASE_PLATE)
+
+    // 6 FancyItemFrame variants
+    add_item_frame_ent(mut b, "gold_item_frame", 0u32)
+    add_item_frame_ent(mut b, "reversed_gold_item_frame", content.MENX_FLAG_REVERSE_ROTATION)
+    add_item_frame_ent(mut b, "diamond_item_frame", content.MENX_FLAG_ROTATIONS_16)
+    add_item_frame_ent(mut b, "manyullyn_item_frame", content.MENX_FLAG_ROTATIONS_16 | content.MENX_FLAG_FULL_BRIGHT)
+    add_item_frame_ent(mut b, "clear_item_frame", content.MENX_FLAG_HIDE_WHEN_OCCUPIED)
+    add_item_frame_ent(mut b, "netherite_item_frame", content.MENX_FLAG_ROTATIONS_16 | content.MENX_FLAG_EXPLOSION_IMMUNE)
 
     register_items(mut b)
 
     // 25 mob effects
     add_eff(mut b, "experienced", 0x82C873u32, content.EFF_BENEFICIAL, 0u32)
     add_eff(mut b, "ricochet", 0x01CBCDu32, content.EFF_NEUTRAL, 0u32)
-    add_eff(mut b, "enderference", 0xD37CFFu32, content.EFF_HARMFUL, 0u32)
+    b.add_effect(TC_NS, "enderference", content.EffectDef {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32,
+        color_rgba: rgb_to_rgba(0xD37CFFu32), category: content.EFF_HARMFUL,
+        is_instant: false, tick_interval: 0u32, flags: content.EFF_FLAG_PREVENT_TELEPORT,
+    })
     add_eff(mut b, "bouncy", 0x71AC63u32, content.EFF_BENEFICIAL, 0u32)
     add_eff(mut b, "double_jump", 0xA99B87u32, content.EFF_BENEFICIAL, 0u32)
     add_eff(mut b, "antigravity", 0xFF970Du32, content.EFF_BENEFICIAL, 1u32)
@@ -647,6 +872,19 @@ pub fn build_content_defs() -> Vec<u8> {
     add_eff(mut b, "insatiable_melee", 0x9261CCu32, content.EFF_BENEFICIAL, 0u32)
     add_eff(mut b, "insatiable_ranged", 0x9261CCu32, content.EFF_BENEFICIAL, 0u32)
     add_eff(mut b, "insatiable_armor", 0x9261CCu32, content.EFF_BENEFICIAL, 0u32)
+
+    // 11 custom BuiltInRegistries.POTION entries (MEXT/MPOT, paired with 26.4.1 minecraft:brewing JSONs)
+    b.add_potion_simple(TC_NS, "experienced",        "tconstruct.experienced",  "tconstruct:experienced",  3600i32, 0u8)
+    b.add_potion_simple(TC_NS, "long_experienced",   "tconstruct.experienced",  "tconstruct:experienced",  9600i32, 0u8)
+    b.add_potion_simple(TC_NS, "strong_experienced", "tconstruct.experienced",  "tconstruct:experienced",  1800i32, 1u8)
+    b.add_potion_simple(TC_NS, "ricochet",           "tconstruct.ricochet",     "tconstruct:ricochet",     3600i32, 0u8)
+    b.add_potion_simple(TC_NS, "long_ricochet",      "tconstruct.ricochet",     "tconstruct:ricochet",     9600i32, 0u8)
+    b.add_potion_simple(TC_NS, "strong_ricochet",    "tconstruct.ricochet",     "tconstruct:ricochet",     1800i32, 1u8)
+    b.add_potion_simple(TC_NS, "levitation",         "tconstruct.levitation",   "minecraft:levitation",    300i32,  0u8)
+    b.add_potion_simple(TC_NS, "long_levitation",    "tconstruct.levitation",   "minecraft:levitation",    800i32,  0u8)
+    b.add_potion_simple(TC_NS, "strong_levitation",  "tconstruct.levitation",   "minecraft:levitation",    150i32,  1u8)
+    b.add_potion_simple(TC_NS, "enderference",       "tconstruct.enderference", "tconstruct:enderference", 1800i32, 0u8)
+    b.add_potion_simple(TC_NS, "long_enderference",  "tconstruct.enderference", "tconstruct:enderference", 4800i32, 0u8)
 
     // 30 sound events (backed by 15 clean-room synthesized .ogg + vanilla runtime sounds)
     let sc: Vec<str> = Vec.new<str>()

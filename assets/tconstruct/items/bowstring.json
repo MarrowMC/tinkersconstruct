@@ -1,1 +1,11 @@
-{"model":{"type":"minecraft:select","property":"minecraft:custom_model_data","index":0,"cases":[{"when":"ancient_hide","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/bowstring_ancient_hide"}},{"when":"cheese","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/bowstring_cheese"}},{"when":"darkthread","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/bowstring_darkthread"}},{"when":"enderslime_vine","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/bowstring_enderslime_vine"}},{"when":"jeweled_hide","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/bowstring_jeweled_hide"}},{"when":"leather","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/bowstring_leather"}},{"when":"rose_gold","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/bowstring_rose_gold"}},{"when":"skyslime_vine","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/bowstring_skyslime_vine"}},{"when":"slimeskin","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/bowstring_slimeskin"}},{"when":"string","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/bowstring_string"}},{"when":"twisting_vine","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/bowstring_twisting_vine"}},{"when":"vine","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/bowstring_vine"}},{"when":"weeping_vine","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/bowstring_weeping_vine"}},{"when":"_tint","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/bowstring_base","tints":[{"type":"minecraft:custom_model_data","index":0,"default":-7562331}]}}],"fallback":{"type":"minecraft:model","model":"tconstruct:tpart/part/bowstring_string"}}}
+{
+  "model": {
+    "type": "marrow:layered_item",
+    "base": "minecraft:item/generated",
+    "default_layers": [
+      {
+        "sprite": "tconstruct:item/tool/parts/bowstring_tconstruct_string"
+      }
+    ]
+  }
+}

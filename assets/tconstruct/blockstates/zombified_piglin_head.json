@@ -1,19 +1,7 @@
 {
   "variants": {
-    "facing=north": {
-      "model": "tconstruct:block/skull/zombified_piglin"
-    },
-    "facing=east": {
-      "model": "tconstruct:block/skull/zombified_piglin",
-      "y": 90
-    },
-    "facing=south": {
-      "model": "tconstruct:block/skull/zombified_piglin",
-      "y": 180
-    },
-    "facing=west": {
-      "model": "tconstruct:block/skull/zombified_piglin",
-      "y": 270
+    "": {
+      "model": "minecraft:block/skull"
     }
   }
 }

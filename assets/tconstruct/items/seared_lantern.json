@@ -1,6 +1,20 @@
 {
   "model": {
-    "type": "minecraft:model",
-    "model": "tconstruct:item/seared_lantern"
+    "type": "marrow:fluid_tank",
+    "base": "tconstruct:item/seared_lantern",
+    "from": [
+      5.05,
+      1,
+      5.05
+    ],
+    "to": [
+      10.95,
+      6,
+      10.95
+    ],
+    "fluid_key": "tconstruct:fluid",
+    "capacity": 50,
+    "gas_from_top": true,
+    "min_fill_px": 0.5
   }
 }

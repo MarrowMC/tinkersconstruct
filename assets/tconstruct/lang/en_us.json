@@ -3615,5 +3615,15 @@
   "advancements.tconstruct.world.ancient_tools.title": "Archeologists",
   "advancements.tconstruct.world.ancient_tools.description": "Discover all original types of ancient tool",
   "key.category.tconstruct.main": "Tinkers' Construct",
-  "tinkersconstruct.upstream": "Upstream (SlimeKnights)"
+  "tinkersconstruct.upstream": "Upstream (SlimeKnights)",
+  "entity.tconstruct.bamboo_armor_stand": "Bamboo Armor Stand",
+  "entity.tconstruct.bone_armor_stand": "Bone Armor Stand",
+  "entity.tconstruct.necrotic_bone_armor_stand": "Necrotic Bone Armor Stand",
+  "entity.tconstruct.clear_armor_stand": "Clear Armor Stand",
+  "entity.tconstruct.gold_item_frame": "Gold Item Frame",
+  "entity.tconstruct.reversed_gold_item_frame": "Reversed Gold Item Frame",
+  "entity.tconstruct.diamond_item_frame": "Diamond Item Frame",
+  "entity.tconstruct.manyullyn_item_frame": "Manyullyn Item Frame",
+  "entity.tconstruct.clear_item_frame": "Clear Item Frame",
+  "entity.tconstruct.netherite_item_frame": "Netherite Item Frame"
 }

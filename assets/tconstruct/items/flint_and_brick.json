@@ -1,1 +1,11 @@
-{"model":{"type":"minecraft:model","model":"tconstruct:tpart/tool/flint_and_brick/static_tool"}}
+{
+  "model": {
+    "type": "marrow:layered_item",
+    "base": "minecraft:item/handheld",
+    "default_layers": [
+      {
+        "sprite": "tconstruct:item/tool/flint_and_brick/tool"
+      }
+    ]
+  }
+}

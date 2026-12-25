@@ -1,0 +1,5 @@
+{
+  "type": "marrow:custom_crafting",
+  "id": "tconstruct:fake_block_to_ingots",
+  "category": "misc"
+}

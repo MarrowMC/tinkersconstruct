@@ -1216,3 +1216,22 @@ pub fn render_tc_gui(
 
     out_pkt
 }
+/// Draws a crisp integer-pixel Tinkers' draw-progress reticle for `longbow`, `crossbow`,
+/// `war_pick`, and `javelin` while `HUD_SUPPRESS_CROSSHAIR` is active (`prog` in `0..=1`).
+pub fn render_tc_draw_reticle(prog: f32) needs { marrow.Ui } {
+    let (vw, vh) = marrow.Ui.viewport()
+    let cx: f32 = kit_vanilla.snap_px(vw * 0.5f32)
+    let cy: f32 = kit_vanilla.snap_px(vh * 0.5f32)
+    let gap: f32 = kit_vanilla.snap_px(3.0f32 + (1.0f32 - prog) * 7.0f32)
+    let col: u32 = if prog >= 0.99f32 { 0xFFD2_4CFFu32 } else { 0xF0F0_F0E8u32 }
+    let sh: u32 = 0x1010_10C0u32
+    g_fill(marrow.rect(cx, cy, 1.0f32, 1.0f32), col)
+    g_fill(marrow.rect(cx - gap - 3.0f32, cy + 1.0f32, 4.0f32, 1.0f32), sh)
+    g_fill(marrow.rect(cx - gap - 3.0f32, cy, 4.0f32, 1.0f32), col)
+    g_fill(marrow.rect(cx + gap, cy + 1.0f32, 4.0f32, 1.0f32), sh)
+    g_fill(marrow.rect(cx + gap, cy, 4.0f32, 1.0f32), col)
+    g_fill(marrow.rect(cx + 1.0f32, cy - gap - 3.0f32, 1.0f32, 4.0f32), sh)
+    g_fill(marrow.rect(cx, cy - gap - 3.0f32, 1.0f32, 4.0f32), col)
+    g_fill(marrow.rect(cx + 1.0f32, cy + gap, 1.0f32, 4.0f32), sh)
+    g_fill(marrow.rect(cx, cy + gap, 1.0f32, 4.0f32), col)
+}
