@@ -615,6 +615,43 @@ pub struct BookPage {
 }
 
 /// Complete immutable runtime catalog for Tinkers' Construct.
+/// Dynamic `marrow:layered_item` spec for one tool part (29 parts).
+pub struct PartModelSpec {
+    /// Base atlas sprite ID (e.g. `"tconstruct:item/tool/pickaxe/head"`).
+    pub base_sprite: str
+    /// Horizontal offset in 16-unit model pixels.
+    pub offset_x: f32
+    /// Vertical offset in 16-unit model pixels.
+    pub offset_y: f32
+}
+
+/// One ordered layer inside a `ToolModelSpec`.
+pub struct ToolLayerSpec {
+    /// Material slot index (`0..=4`), or `-1` for a static untinted layer.
+    pub mat_slot: i8
+    /// Small (16x16) base sprite ID.
+    pub sm_base: str
+    /// Small broken-state base sprite ID (empty if none).
+    pub sm_broken: str
+    /// Large (32x32) base sprite ID (empty if none).
+    pub lg_base: str
+    /// Large broken-state base sprite ID (empty if none).
+    pub lg_broken: str
+}
+
+/// Dynamic `marrow:layered_item` spec for one modular tool/armor item (45 tools).
+pub struct ToolModelSpec {
+    /// True when the tool has a 32x32 large in-hand variant.
+    pub is_large: bool
+    /// Small modifier sprite directory roots (e.g. `"tconstruct:item/tool/pickaxe/modifiers/"`).
+    pub sm_roots: Vec<str>
+    /// Large modifier sprite directory roots.
+    pub lg_roots: Vec<str>
+    /// Ordered base/part layers.
+    pub layers: Vec<ToolLayerSpec>
+}
+
+/// Unified runtime catalog of Tinkers' Construct fluids, materials, parts, tools, modifiers, and recipes.
 pub struct TcCatalog {
     /// All 72 Tinkers' fluids + 2 vanilla fluids (`water`, `lava`).
     pub fluids: Vec<FluidSpec>
@@ -832,6 +869,70 @@ pub struct TcCatalog {
     pub m_shiny: u16
     /// `swiftstrike` modifier index.
     pub m_swiftstrike: u16
+    /// `dwarven` modifier index.
+    pub m_dwarven: u16
+    /// `momentum` modifier index.
+    pub m_momentum: u16
+    /// `hydraulic` modifier index.
+    pub m_hydraulic: u16
+    /// `lightspeed` modifier index.
+    pub m_lightspeed: u16
+    /// `airborne` modifier index.
+    pub m_airborne: u16
+    /// `enderference` modifier index.
+    pub m_enderference: u16
+    /// `enderporting` modifier index.
+    pub m_enderporting: u16
+    /// `returning` modifier index.
+    pub m_returning: u16
+    /// `insatiable` modifier index.
+    pub m_insatiable: u16
+    /// `self_destructive` modifier index.
+    pub m_self_destructive: u16
+    /// `tasty` modifier index.
+    pub m_tasty: u16
+    /// `wings` modifier index.
+    pub m_wings: u16
+    /// `blasting` modifier index.
+    pub m_blasting: u16
+    /// `pierce` modifier index.
+    pub m_pierce: u16
+    /// `freezing` modifier index.
+    pub m_freezing: u16
+    /// `conducting` modifier index.
+    pub m_conducting: u16
+    /// `speedy` / `fleetfoot` / `swift_sneak` / `power` modifier index.
+    pub m_power: u16
+    /// `quick_charge` modifier index.
+    pub m_quick_charge: u16
+    /// `impaling` modifier index.
+    pub m_impaling: u16
+    /// `leaping` modifier index.
+    pub m_leaping: u16
+    /// `long_fall` modifier index.
+    pub m_long_fall: u16
+    /// `creeper_disguise` modifier index.
+    pub m_creeper_disguise: u16
+    /// `enderman_disguise` modifier index.
+    pub m_enderman_disguise: u16
+    /// `golden` modifier index (piglin safe).
+    pub m_golden: u16
+    /// `snowdrift` / `insulated` modifier index.
+    pub m_insulated: u16
+    /// Dynamic `marrow:layered_item` part specs indexed by `part_idx`.
+    pub part_models: Map<u16, u16>
+    /// Dense `PartModelSpec` table.
+    pub part_model_list: Vec<PartModelSpec>
+    /// Dynamic `marrow:layered_item` tool specs indexed by `tool_idx`.
+    pub tool_models: Map<u16, u16>
+    /// Dense `ToolModelSpec` table.
+    pub tool_model_list: Vec<ToolModelSpec>
+    /// Set of `xxh64("<base_sprite>_tconstruct_<mat>", 0)` for pre-generated item sprites.
+    pub sprite_avail: Set<u64>
+    /// Set of `xxh64("<layer>/<prefix>_tconstruct_<mat>", 0)` for pre-generated 3D armor textures.
+    pub armor_avail: Set<u64>
+    /// Emissive material luminosity (`mat_idx -> 1..=15`).
+    pub mat_lum: Map<u16, u8>
 }
 
 priv fn empty_mod_entry() -> ModEntry {
@@ -1132,6 +1233,31 @@ priv fn load_tinkering(mut cat: TcCatalog) {
     cat.m_padded = find_mod_or_none(cat.mod_by_hash, "padded")
     cat.m_shiny = find_mod_or_none(cat.mod_by_hash, "shiny")
     cat.m_swiftstrike = find_mod_or_none(cat.mod_by_hash, "swiftstrike")
+    cat.m_dwarven = find_mod_or_none(cat.mod_by_hash, "dwarven")
+    cat.m_momentum = find_mod_or_none(cat.mod_by_hash, "momentum")
+    cat.m_hydraulic = find_mod_or_none(cat.mod_by_hash, "hydraulic")
+    cat.m_lightspeed = find_mod_or_none(cat.mod_by_hash, "lightspeed")
+    cat.m_airborne = find_mod_or_none(cat.mod_by_hash, "airborne")
+    cat.m_enderference = find_mod_or_none(cat.mod_by_hash, "enderference")
+    cat.m_enderporting = find_mod_or_none(cat.mod_by_hash, "enderporting")
+    cat.m_returning = find_mod_or_none(cat.mod_by_hash, "returning")
+    cat.m_insatiable = find_mod_or_none(cat.mod_by_hash, "insatiable")
+    cat.m_self_destructive = find_mod_or_none(cat.mod_by_hash, "self_destructive")
+    cat.m_tasty = find_mod_or_none(cat.mod_by_hash, "tasty")
+    cat.m_wings = find_mod_or_none(cat.mod_by_hash, "wings")
+    cat.m_blasting = find_mod_or_none(cat.mod_by_hash, "blasting")
+    cat.m_pierce = find_mod_or_none(cat.mod_by_hash, "pierce")
+    cat.m_freezing = find_mod_or_none(cat.mod_by_hash, "freezing")
+    cat.m_conducting = find_mod_or_none(cat.mod_by_hash, "conducting")
+    cat.m_power = find_mod_or_none(cat.mod_by_hash, "power")
+    cat.m_quick_charge = find_mod_or_none(cat.mod_by_hash, "quick_charge")
+    cat.m_impaling = find_mod_or_none(cat.mod_by_hash, "impaling")
+    cat.m_leaping = find_mod_or_none(cat.mod_by_hash, "leaping")
+    cat.m_long_fall = find_mod_or_none(cat.mod_by_hash, "long_fall")
+    cat.m_creeper_disguise = find_mod_or_none(cat.mod_by_hash, "creeper_disguise")
+    cat.m_enderman_disguise = find_mod_or_none(cat.mod_by_hash, "enderman_disguise")
+    cat.m_golden = find_mod_or_none(cat.mod_by_hash, "golden")
+    cat.m_insulated = find_mod_or_none(cat.mod_by_hash, "insulated")
 
     // 2. Materials
     let mtc: Vec<str> = Vec.new<str>()
@@ -1894,11 +2020,28 @@ pub fn TcCatalog.build() -> TcCatalog {
         m_flinging: IDX_NONE_U16, m_springing: IDX_NONE_U16, m_bonking: IDX_NONE_U16,
         m_warping: IDX_NONE_U16, m_padded: IDX_NONE_U16, m_shiny: IDX_NONE_U16,
         m_swiftstrike: IDX_NONE_U16,
+        m_dwarven: IDX_NONE_U16, m_momentum: IDX_NONE_U16, m_hydraulic: IDX_NONE_U16,
+        m_lightspeed: IDX_NONE_U16, m_airborne: IDX_NONE_U16, m_enderference: IDX_NONE_U16,
+        m_enderporting: IDX_NONE_U16, m_returning: IDX_NONE_U16, m_insatiable: IDX_NONE_U16,
+        m_self_destructive: IDX_NONE_U16, m_tasty: IDX_NONE_U16, m_wings: IDX_NONE_U16,
+        m_blasting: IDX_NONE_U16, m_pierce: IDX_NONE_U16, m_freezing: IDX_NONE_U16,
+        m_conducting: IDX_NONE_U16, m_power: IDX_NONE_U16, m_quick_charge: IDX_NONE_U16,
+        m_impaling: IDX_NONE_U16, m_leaping: IDX_NONE_U16, m_long_fall: IDX_NONE_U16,
+        m_creeper_disguise: IDX_NONE_U16, m_enderman_disguise: IDX_NONE_U16,
+        m_golden: IDX_NONE_U16, m_insulated: IDX_NONE_U16,
+        part_models: Map.new<u16, u16>(),
+        part_model_list: Vec.new<PartModelSpec>(),
+        tool_models: Map.new<u16, u16>(),
+        tool_model_list: Vec.new<ToolModelSpec>(),
+        sprite_avail: Set.new<u64>(),
+        armor_avail: Set.new<u64>(),
+        mat_lum: Map.new<u16, u8>(),
     }
     load_catalog_items_fluids(mut cat)
     load_tinkering(mut cat)
     load_recipes_smeltery(mut cat)
     load_recipes_tools_books(mut cat)
+    load_dynamic_models(mut cat)
     cat
 }
 
@@ -2031,4 +2174,137 @@ pub fn TcCatalog.find_severing(cat: TcCatalog, entity_hash: u64) -> Option<Sever
         i += 1u64
     }
     .None
+}
+priv fn load_dynamic_models(mut cat: TcCatalog) {
+    // 1. Part models
+    let pmc: Vec<str> = Vec.new<str>()
+    raw_part_model_chunks(mut pmc)
+    let pml: Vec<str> = parse_lines_of(pmc)
+    let i: u64 = 0u64
+    while i < pml.len() {
+        let p: Vec<str> = pml[i].split("|")
+        if p.len() >= 4u64 {
+            if cat.part_by_hash.lookup(tc_hash(p[0u64])) is .Some(pi) {
+                let idx: u16 = cat.part_model_list.len().to_u16()
+                cat.part_model_list.push(PartModelSpec {
+                    base_sprite: p[1u64].clone(),
+                    offset_x: parse_i32_or(p[2u64], 0i32).to_f32(),
+                    offset_y: parse_i32_or(p[3u64], 0i32).to_f32(),
+                })
+                let _ = cat.part_models.insert(pi, idx)
+            }
+        }
+        i += 1u64
+    }
+    // 2. Tool models
+    let tmc: Vec<str> = Vec.new<str>()
+    raw_tool_model_chunks(mut tmc)
+    let tml: Vec<str> = parse_lines_of(tmc)
+    i = 0u64
+    while i < tml.len() {
+        let p: Vec<str> = tml[i].split("|")
+        if p.len() >= 5u64 {
+            if cat.tool_by_hash.lookup(tc_hash(p[0u64])) is .Some(ti) {
+                let is_lg: bool = p[1u64] == "1"
+                let sm_r: Vec<str> = Vec.new<str>()
+                if !p[2u64].is_empty() {
+                    let rs: Vec<str> = p[2u64].split(",")
+                    let k: u64 = 0u64
+                    while k < rs.len() { if !rs[k].is_empty() { sm_r.push(rs[k].clone()) }; k += 1u64 }
+                }
+                let lg_r: Vec<str> = Vec.new<str>()
+                if !p[3u64].is_empty() {
+                    let rs: Vec<str> = p[3u64].split(",")
+                    let k: u64 = 0u64
+                    while k < rs.len() { if !rs[k].is_empty() { lg_r.push(rs[k].clone()) }; k += 1u64 }
+                }
+                let layers: Vec<ToolLayerSpec> = Vec.new<ToolLayerSpec>()
+                if !p[4u64].is_empty() {
+                    let ls: Vec<str> = p[4u64].split(";")
+                    let k: u64 = 0u64
+                    while k < ls.len() {
+                        let f: Vec<str> = ls[k].split("~")
+                        if f.len() >= 5u64 {
+                            let ms: i32 = parse_i32_or(f[0u64], -1i32)
+                            layers.push(ToolLayerSpec {
+                                mat_slot: std.num.clamp(ms, -1i32, 4i32).to_i8(),
+                                sm_base: f[1u64].clone(),
+                                sm_broken: f[2u64].clone(),
+                                lg_base: f[3u64].clone(),
+                                lg_broken: f[4u64].clone(),
+                            })
+                        }
+                        k += 1u64
+                    }
+                }
+                let idx: u16 = cat.tool_model_list.len().to_u16()
+                cat.tool_model_list.push(ToolModelSpec { is_large: is_lg, sm_roots: sm_r, lg_roots: lg_r, layers })
+                let _ = cat.tool_models.insert(ti, idx)
+            }
+        }
+        i += 1u64
+    }
+    // 3. Pre-generated item material sprites
+    let sac: Vec<str> = Vec.new<str>()
+    raw_sprite_avail_chunks(mut sac)
+    let sal: Vec<str> = parse_lines_of(sac)
+    i = 0u64
+    while i < sal.len() {
+        let p: Vec<str> = sal[i].split("|")
+        if p.len() >= 2u64 && !p[1u64].is_empty() {
+            let base: str = p[0u64].clone()
+            let ms: Vec<str> = p[1u64].split(",")
+            let k: u64 = 0u64
+            while k < ms.len() {
+                if !ms[k].is_empty() {
+                    let full: str = "${base}_tconstruct_${ms[k]}"
+                    let _ = cat.sprite_avail.insert(std.hash.xxh64(full, 0u64))
+                }
+                k += 1u64
+            }
+        }
+        i += 1u64
+    }
+    // 4. Pre-generated 3D worn-armor material textures
+    let aac: Vec<str> = Vec.new<str>()
+    raw_armor_avail_chunks(mut aac)
+    let aal: Vec<str> = parse_lines_of(aac)
+    i = 0u64
+    while i < aal.len() {
+        let p: Vec<str> = aal[i].split("|")
+        if p.len() >= 2u64 && !p[1u64].is_empty() {
+            let base: str = p[0u64].clone()
+            let ms: Vec<str> = p[1u64].split(",")
+            let k: u64 = 0u64
+            while k < ms.len() {
+                if !ms[k].is_empty() {
+                    let full: str = "${base}_tconstruct_${ms[k]}"
+                    let _ = cat.armor_avail.insert(std.hash.xxh64(full, 0u64))
+                }
+                k += 1u64
+            }
+        }
+        i += 1u64
+    }
+    // 5. Emissive material luminosity
+    let lmc: Vec<str> = Vec.new<str>()
+    raw_mat_lum_chunks(mut lmc)
+    let lml: Vec<str> = parse_lines_of(lmc)
+    i = 0u64
+    while i < lml.len() {
+        let p: Vec<str> = lml[i].split("|")
+        if p.len() >= 2u64 {
+            if cat.mat_by_hash.lookup(std.hash.xxh64(p[0u64], 0u64)) is .Some(mi) {
+                let lv: u8 = std.num.clamp(parse_u32_or(p[1u64], 0u32), 0u32, 15u32).to_u8()
+                if lv > 0u8 { let _ = cat.mat_lum.insert(mi, lv) }
+            }
+        }
+        i += 1u64
+    }
+}
+
+/// Returns the emissive luminosity (`0..=15`) for material `mat_idx`.
+@budget(max_heap_allocs: 0)
+pub fn TcCatalog.material_lum(cat: TcCatalog, mat_idx: u16) -> u8 {
+    cat.mat_lum.lookup(mat_idx) ?? 0u8
 }

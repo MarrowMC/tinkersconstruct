@@ -1,1 +1,13 @@
-{"model":{"type":"minecraft:select","property":"minecraft:custom_model_data","index":0,"cases":[{"when":"amethyst","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_amethyst"}},{"when":"chorus","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_chorus"}},{"when":"dragon_scale","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_dragon_scale"}},{"when":"earthslime","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_earthslime"}},{"when":"ender_pearl","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_ender_pearl"}},{"when":"enderslime","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_enderslime"}},{"when":"flint","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_flint"}},{"when":"glass","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_glass"}},{"when":"glowstone","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_glowstone"}},{"when":"gunpowder","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_gunpowder"}},{"when":"ice","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_ice"}},{"when":"ichor","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_ichor"}},{"when":"knightmetal","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_knightmetal"}},{"when":"prismarine","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_prismarine"}},{"when":"quartz","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_quartz"}},{"when":"redstone","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_redstone"}},{"when":"skyslime","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_skyslime"}},{"when":"steel","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_steel"}},{"when":"steeleaf","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_steeleaf"}},{"when":"_tint","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_base","tints":[{"type":"minecraft:custom_model_data","index":0,"default":-12764100}]}}],"fallback":{"type":"minecraft:model","model":"tconstruct:tpart/part/arrow_head_flint"}}}
+{
+  "model": {
+    "type": "marrow:layered_item",
+    "base": "minecraft:item/generated",
+    "default_layers": [
+      {
+        "sprite": "tconstruct:item/tool/ammo/arrow_head_tconstruct_skyslime",
+        "offset_x": -4,
+        "offset_y": 3
+      }
+    ]
+  }
+}

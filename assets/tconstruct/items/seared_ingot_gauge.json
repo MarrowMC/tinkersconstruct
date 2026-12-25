@@ -1,6 +1,20 @@
 {
   "model": {
-    "type": "minecraft:model",
-    "model": "tconstruct:item/seared_ingot_gauge"
+    "type": "marrow:fluid_tank",
+    "base": "tconstruct:item/seared_ingot_gauge",
+    "from": [
+      0.08,
+      0.08,
+      0.08
+    ],
+    "to": [
+      15.92,
+      15.92,
+      15.92
+    ],
+    "fluid_key": "tconstruct:fluid",
+    "capacity": 4320,
+    "gas_from_top": true,
+    "min_fill_px": 0.5
   }
 }

@@ -1392,19 +1392,6 @@
     },
     {
       "method": "POST",
-      "path": "/record/start",
-      "body": {
-        "codec": "mvid",
-        "pace": "realtime",
-        "fps": 15,
-        "stage": "final",
-        "out_path": "demo.mvid",
-        "max_frames": 450
-      },
-      "expect_status": 200
-    },
-    {
-      "method": "POST",
       "path": "/act",
       "body": {
         "type": "cmd",
@@ -1858,12 +1845,6 @@
       "body": {
         "ticks": 6
       }
-    },
-    {
-      "method": "POST",
-      "path": "/record/stop",
-      "body": {},
-      "expect_status": 200
     },
     {
       "method": "POST",

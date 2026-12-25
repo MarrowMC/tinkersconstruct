@@ -529,3 +529,114 @@ test "SimHost command permissions, /tconstruct give, modifiers, durability, and 
         reset_live_state()
     }
 }
+
+test "Pillar Q dynamic layered_item, armor_layers, emissive luminosity, contrast, and pending_drops TCS1" {
+    let cat: TcCatalog = TcCatalog.build()
+    assert cat.part_model_list.len() == 29u64
+    assert cat.tool_model_list.len() == 45u64
+    assert cat.sprite_avail.len() > 1000u64
+    assert cat.armor_avail.len() > 100u64
+
+    let .Some(bb_i) = cat.mat_by_hash.lookup(std.hash.xxh64("blazing_bone", 0u64)) else { assert false; return }
+    assert cat.material_lum(bb_i) == 15u8
+    let .Some(qs_i) = cat.mat_by_hash.lookup(std.hash.xxh64("queens_slime", 0u64)) else { assert false; return }
+    assert cat.material_lum(qs_i) == 9u8
+
+    let .Some(sh_i) = cat.tool_by_hash.lookup(tc_hash("sledge_hammer")) else { assert false; return }
+    let td: ToolData = ToolData.default_for(cat, sh_i)
+    td.mats[0u64] = bb_i
+    let .Some(fi_m) = cat.mod_by_hash.lookup(std.hash.xxh64("fiery", 0u64)) else { assert false; return }
+    assert tool_add_mod(mut td, fi_m, 1u8)
+    let sm: Vec<marrow.ItemLayerSpec> = build_tool_item_layers(cat, sh_i, td, false)
+    let lg: Vec<marrow.ItemLayerSpec> = build_tool_item_layers(cat, sh_i, td, true)
+    assert sm.len() >= 5u64 && lg.len() >= 5u64
+    assert !marrow.encode_item_layers_text(sm.view_of()).is_empty()
+
+    let .Some(pc_i) = cat.tool_by_hash.lookup(tc_hash("plate_chestplate")) else { assert false; return }
+    let .Some(mn_i) = cat.mat_by_hash.lookup(std.hash.xxh64("manyullyn", 0u64)) else { assert false; return }
+    let .Some(rg_i) = cat.mat_by_hash.lookup(std.hash.xxh64("rose_gold", 0u64)) else { assert false; return }
+    let ptd: ToolData = ToolData.from_mats([mn_i, rg_i, IDX_NONE_U16, IDX_NONE_U16, IDX_NONE_U16], 2u8)
+    let al: Vec<marrow.ArmorLayerSpec> = build_tool_armor_layers(cat, pc_i, ptd)
+    assert al.len() == 2u64
+    assert !marrow.encode_armor_layers_text(al.view_of()).is_empty()
+
+    let haste_c: u32 = ensure_dark_bg_contrast(0x800000u32)
+    let hr: u32 = (haste_c >> 16u32) & 0xFFu32
+    let hg: u32 = (haste_c >> 8u32) & 0xFFu32
+    let hb: u32 = haste_c & 0xFFu32
+    assert (hr * 299u32 + hg * 587u32 + hb * 114u32) / 1000u32 >= 120u32 && hr > hg
+    let nah_c: u32 = ensure_dark_bg_contrast(0x2E241Bu32)
+    let nr: u32 = (nah_c >> 16u32) & 0xFFu32
+    let ng: u32 = (nah_c >> 8u32) & 0xFFu32
+    let nb: u32 = nah_c & 0xFFu32
+    assert (nr * 299u32 + ng * 587u32 + nb * 114u32) / 1000u32 >= 120u32
+    assert ensure_dark_bg_contrast(0xFFCC55u32) == 0xFFCC55u32
+
+    let w: TcWorld = TcWorld.new()
+    w.pending_drops.push(PendingDrop { pos: BlockCoord.new(0i32, 3i32, 64i32, -2i32), stack: TcStack.new(tc_hash("cobalt_ingot"), 7u32, 64u16, 12i32) })
+    let raw: Vec<u8> = encode_world_save(w, Vec.new<(u32, Vec<u8>)>())
+    let .Some(dec) = decode_world_save(raw.view_of()) else { assert false; return }
+    assert dec.world.pending_drops.len() == 1u64
+    assert dec.world.pending_drops[0u64].stack.count == 12i32 && dec.world.pending_drops[0u64].stack.meta_id == 7u32
+
+    let bi: u64 = 0u64
+    while bi < cat.book_pages.len() {
+        assert !cat.book_pages[bi].title.starts_with("tconstruct")
+        assert !cat.book_pages[bi].title.starts_with("Tconstruct")
+        bi += 1u64
+    }
+}
+
+test "SimHost Pillar Q: effect immunity, efln_ball projectile event, and filled tank /tconstruct give" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _eid = marrow.sim_add_player(sim, 1u32, 0i32, marrow.Vec3d { x: 0.5, y: 64.0, z: 0.5 })
+    let vit: marrow.PlayerVitals = marrow.player_vitals_empty()
+    vit.health = 20.0f32; vit.max_health = 20.0f32; vit.game_mode = marrow.GAME_MODE_SURVIVAL
+    marrow.sim_set_player_vitals(sim, 1u32, .Some(vit))
+
+    provide { marrow.SimHost(sim) } {
+        reset_live_state()
+        on_init()
+        on_world_load()
+
+        let cev: marrow.EventContext = marrow.event_context_empty()
+        cev.player_id = 1u32; cev.flags = 2u32
+        marrow.sim_set_event_context(sim, cev)
+        marrow.sim_set_command_text(sim, "tconstruct give seared_fuel_gauge molten_cobalt,3200")
+        on_command_exec()
+        let tk: marrow.StackHandle = marrow.WorldRead.player_slot_get(1u32, 0u16)
+        assert tk.key.bits == tc_hash("seared_fuel_gauge") && tk.amount == 1i64 && tk.aux_val != 0u64
+
+        on_projectile_event(marrow.ProjectileEvent {
+            kind: marrow.PROJ_EV_HIT_BLOCK, face: 1u8, flags: 0u32, dim: 0i32,
+            projectile: ai.EntityId { bits: 99u64 }, damage: 0.0f32,
+            owner: ai.EntityId { bits: 1u64 }, target: ai.EntityId.null(),
+            entity_type_hash: tc_hash("efln_ball"), item_hash: tc_hash("efln_ball"),
+            item_meta_id: 0u32, def_id: 0u32,
+            pos: marrow.Vec3d { x: 4.5f64, y: 64.0f64, z: 4.5f64 },
+            bx: 4i32, by: 63i32, bz: 4i32, block_state_id: 1u32, age_ticks: 5u32,
+            weapon_hash: 0u64, weapon_meta_id: 0u32,
+        })
+
+        let cat: TcCatalog = TcCatalog.build()
+        let .Some(pc_i) = cat.tool_by_hash.lookup(tc_hash("plate_chestplate")) else { assert false; return }
+        let .Some(mi_m) = cat.mod_by_hash.lookup(std.hash.xxh64("mithridatism", 0u64)) else { assert false; return }
+        let ptd: ToolData = ToolData.default_for(cat, pc_i)
+        assert tool_add_mod(mut ptd, mi_m, 1u8)
+        let pmid: u32 = intern_tool_meta(cat, pc_i, ptd)
+        assert marrow.WorldWrite.set_player_slot(1u32, 38u16, marrow.StackHandle {
+            key: resource.key_from_bits(tc_hash("plate_chestplate")), amount: 1i64, aux_val: pmid.to_u64(),
+        })
+        marrow.sim_set_event_cancelled(sim, false)
+        on_effect_apply(marrow.EffectApplyEvent {
+            category: 1u8, flags: marrow.EFFECT_APPLY_EV_IS_PLAYER, dim: 0i32, player_id: 1u32,
+            entity: ai.EntityId { bits: 1u64 }, source: ai.EntityId.null(),
+            effect_hash: full_hash("minecraft:poison"), duration_ticks: 200i32, amplifier: 0i32,
+        })
+        assert marrow.sim_event_cancelled(sim)
+
+        on_shutdown()
+        reset_live_state()
+    }
+}

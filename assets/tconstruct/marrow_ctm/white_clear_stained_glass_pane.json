@@ -1,0 +1,12 @@
+{
+  "type": "marrow:connected",
+  "connect": "self",
+  "predicate": "pane",
+  "naming": "udlr",
+  "textures": {
+    "tconstruct:block/clear_stained_glass_white": {
+      "mode": "cornerless_full",
+      "prefix": "tconstruct:block/clear_stained_glass_white/"
+    }
+  }
+}

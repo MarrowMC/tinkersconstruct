@@ -82,8 +82,14 @@ pub const KEY_TC_SLOT: str = "tconstruct:slot"
 pub const KEY_BAR_VAL: str = "tconstruct:bar_val"
 /// Canonical `MCP1` key for `MITD` durability/overslime/fluid bar max value (4 B LE `u32`).
 pub const KEY_BAR_MAX: str = "tconstruct:bar_max"
-/// Canonical `MCP1` key for `MITD` durability/overslime/fluid bar RGB color (4 B LE `u32`).
+/// Canonical `MCP1` key for `MITD` durability/fluid bar RGB color (4 B LE `u32`).
 pub const KEY_BAR_COL: str = "tconstruct:bar_col"
+/// Canonical `MCP1` key for `MITD` v2 secondary overslime bar current value (4 B LE `u32`).
+pub const KEY_OS_VAL: str = "tconstruct:os_val"
+/// Canonical `MCP1` key for `MITD` v2 secondary overslime bar max value (4 B LE `u32`).
+pub const KEY_OS_MAX: str = "tconstruct:os_max"
+/// Canonical `MCP1` key for lectern page count (2 B LE `u16`).
+pub const KEY_PAGE_COUNT: str = "marrow:page_count"
 
 /// Sentinel for an absent `u16` index.
 pub const IDX_NONE_U16: u16 = 0xFFFFu16
@@ -703,4 +709,46 @@ pub fn comparator_from_ratio(amount: i64, capacity: i64) -> u8 {
     if amount >= capacity { return 15u8 }
     let v: i64 = 1i64 + (amount * 14i64) / capacity
     if v > 15i64 { 15u8 } else { v.to_u8() }
+}
+/// Persisted deferred item drop retried on `on_server_tick` when `drop_item_ex` transiently fails.
+@derive(Copy, Eq)
+pub struct PendingDrop {
+    /// Target world block coordinate.
+    pub pos: BlockCoord
+    /// Item stack to drop (guaranteed non-empty when queued).
+    pub stack: TcStack
+}
+
+/// Lifts dark `0xRRGGBB` material/modifier colors so they stay crisp and legible on dark
+/// `#1E2024` stats panels and vanilla dark tooltips while preserving hue and saturation.
+@budget(max_heap_allocs: 0)
+pub fn ensure_dark_bg_contrast(rgb: u32) -> u32 {
+    let r: u32 = (rgb >> 16u32) & 0xFFu32
+    let g: u32 = (rgb >> 8u32) & 0xFFu32
+    let b: u32 = rgb & 0xFFu32
+    // Integer Rec. 601 luma in 0..=255
+    let luma: u32 = (r * 299u32 + g * 587u32 + b * 114u32) / 1000u32
+    let target: u32 = 132u32
+    if luma >= target { return rgb & 0x00FF_FFFFu32 }
+    // First boost saturation-preserving scale toward bright peak, then blend toward warm-neutral white.
+    let mx: u32 = std.num.max(r, std.num.max(g, b))
+    let sr: u32 = r
+    let sg: u32 = g
+    let sb: u32 = b
+    if mx > 0u32 && mx < 220u32 {
+        let boost_num: u32 = std.num.min(230u32, mx + (target - luma))
+        sr = std.num.min(255u32, (r * boost_num) / mx)
+        sg = std.num.min(255u32, (g * boost_num) / mx)
+        sb = std.num.min(255u32, (b * boost_num) / mx)
+    }
+    let luma2: u32 = (sr * 299u32 + sg * 587u32 + sb * 114u32) / 1000u32
+    if luma2 < target {
+        let denom: u32 = std.num.max(1u32, 255u32 - luma2)
+        let t: u32 = ((target - luma2) * 255u32) / denom
+        let inv: u32 = 255u32 - t
+        sr = (sr * inv + 245u32 * t) / 255u32
+        sg = (sg * inv + 240u32 * t) / 255u32
+        sb = (sb * inv + 245u32 * t) / 255u32
+    }
+    (sr << 16u32) | (sg << 8u32) | sb
 }

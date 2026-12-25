@@ -1,0 +1,13 @@
+{
+  "type": "marrow:connected",
+  "connect": "self",
+  "predicate": "block",
+  "naming": "udlr",
+  "check_occlusion": true,
+  "textures": {
+    "tconstruct:block/foundry/glass": {
+      "mode": "cornerless_full",
+      "prefix": "tconstruct:block/foundry/glass/"
+    }
+  }
+}

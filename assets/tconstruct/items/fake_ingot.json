@@ -1,1 +1,11 @@
-{"model":{"type":"minecraft:select","property":"minecraft:custom_model_data","index":0,"cases":[{"when":"aluminum","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/fake_ingot_aluminum"}},{"when":"bronze","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/fake_ingot_bronze"}},{"when":"constantan","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/fake_ingot_constantan"}},{"when":"electrum","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/fake_ingot_electrum"}},{"when":"fiery","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/fake_ingot_fiery"}},{"when":"invar","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/fake_ingot_invar"}},{"when":"ironwood","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/fake_ingot_ironwood"}},{"when":"lead","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/fake_ingot_lead"}},{"when":"nicrosil","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/fake_ingot_nicrosil"}},{"when":"osmium","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/fake_ingot_osmium"}},{"when":"pewter","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/fake_ingot_pewter"}},{"when":"silver","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/fake_ingot_silver"}},{"when":"steeleaf","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/fake_ingot_steeleaf"}},{"when":"_tint","model":{"type":"minecraft:model","model":"tconstruct:tpart/part/fake_ingot_base","tints":[{"type":"minecraft:custom_model_data","index":0,"default":-5064004}]}}],"fallback":{"type":"minecraft:model","model":"tconstruct:tpart/part/fake_ingot_aluminum"}}}
+{
+  "model": {
+    "type": "marrow:layered_item",
+    "base": "minecraft:item/generated",
+    "default_layers": [
+      {
+        "sprite": "tconstruct:item/tool/parts/ingot_tconstruct_aluminum"
+      }
+    ]
+  }
+}
